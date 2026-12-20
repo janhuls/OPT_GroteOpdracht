@@ -1,3 +1,4 @@
+using System.Numerics;
 using OPT_GroteOpdracht.Application;
 using OPT_GroteOpdracht.Domain;
 
@@ -18,18 +19,21 @@ public sealed class ObjectiveFunction : IObjectiveFunction
             // Een route start bij het depot; iedere volgende afstand gebruikt de echte rijrichting.
             var previousNode = problem.Rules.DepotNodeId;
 
-            foreach (var nodeId in route.IntermediateMatrixNodeIds)
+            foreach (var addressId in route.IntermediateAddressIds)
             {
+                var nodeId = addressId == 0
+                    ? problem.Rules.DepotNodeId
+                    : problem.AddressesById[addressId].MatrixNodeId;
                 operatingTime += problem.Distances.GetDistanceMinutes(previousNode, nodeId);
 
-                if (nodeId == problem.Rules.DepotNodeId)
+                if (addressId == 0)
                 {
                     // Het depot kan ook midden in de stoplijst staan wanneer de truck tussendoor lost.
                     operatingTime += problem.Rules.DumpDuration.TotalMinutes;
                 }
-                else if (problem.AddressesById.Values.FirstOrDefault(address => address.MatrixNodeId == nodeId) is { } address)
+                else
                 {
-                    operatingTime += address.ServiceDuration.TotalMinutes;
+                    operatingTime += problem.AddressesById[addressId].ServiceDuration.TotalMinutes;
                 }
 
                 previousNode = nodeId;
@@ -38,34 +42,41 @@ public sealed class ObjectiveFunction : IObjectiveFunction
             operatingTime += problem.Distances.GetDistanceMinutes(
                 previousNode,
                 problem.Rules.DepotNodeId);
+            operatingTime += problem.Rules.DumpDuration.TotalMinutes;
         }
 
-        var visitsByAddress = plan.Routes
-            .SelectMany(route => route.IntermediateMatrixNodeIds)
-            .Where(nodeId => nodeId != problem.Rules.DepotNodeId)
-            .GroupBy(nodeId => nodeId)
-            .ToDictionary(group => group.Key, group => group.Count());
+        var serviceByAddress = new Dictionary<int, (int Visits, int DayMask)>();
+        foreach (var route in plan.Routes)
+        {
+            foreach (var addressId in route.IntermediateAddressIds)
+            {
+                if (addressId == 0)
+                {
+                    continue;
+                }
+
+                serviceByAddress.TryGetValue(addressId, out var service);
+                serviceByAddress[addressId] = (
+                    service.Visits + 1,
+                    service.DayMask | (1 << (int)route.Day));
+            }
+        }
 
         var missedServicePenalty = 0d;
 
         foreach (var address in problem.AddressesById.Values)
         {
-            visitsByAddress.TryGetValue(address.MatrixNodeId, out var visitCount);
-
-            var visitedDays = plan.Routes
-                .Where(route => route.IntermediateMatrixNodeIds.Contains(address.MatrixNodeId))
-                .Select(route => route.Day)
-                .Distinct()
-                .ToHashSet();
+            serviceByAddress.TryGetValue(address.Id, out var service);
 
             var frequencyRule = problem.Rules.PickupFrequencyRules
                 .FirstOrDefault(rule => rule.VisitsPerWeek == address.RequiredVisitsPerWeek);
 
             var allowedPattern = frequencyRule?.AllowedPatterns.Any(pattern =>
-                visitedDays.SetEquals(pattern.Days)) == true;
+                pattern.Days.Count == BitOperations.PopCount((uint)service.DayMask)
+                && pattern.Days.All(day => (service.DayMask & (1 << (int)day)) != 0)) == true;
 
             // Een onjuist aantal of patroon krijgt de opdrachtstraf; het adres wordt niet dubbel bestraft.
-            if (visitCount != address.RequiredVisitsPerWeek || !allowedPattern)
+            if (service.Visits != address.RequiredVisitsPerWeek || !allowedPattern)
             {
                 missedServicePenalty += problem.Rules.IncorrectServicePenaltyMultiplier
                     * address.RequiredVisitsPerWeek

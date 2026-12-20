@@ -18,7 +18,7 @@ public sealed class CollectionPlan
         {
             copy.Routes.Add(route with
             {
-                IntermediateMatrixNodeIds = new List<int>(route.IntermediateMatrixNodeIds)
+                IntermediateAddressIds = new List<int>(route.IntermediateAddressIds)
             });
         }
 

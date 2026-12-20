@@ -1,0 +1,62 @@
+TODO - Planner verbeteren
+=========================
+
+Prioriteit 1 - geldige routes
+-----------------------------
+- Voorkom overvolle routes.
+    In `Implementations/Application/InitialPlanBuilder.cs` kiest `SelectTruck`
+    truck 1 als beide trucks vol zijn. Voeg de order dan niet alsnog toe.
+
+- Modelleer meerdere trips.
+	Gebruik stortstop `0` als grens tussen trips en reset daar de capaciteit.
+	Schrijf tussenstorten en precies een eindstort in
+	`Implementations/Infrastructure/CheckerSolutionWriter.cs`.
+
+- Bewaak de dagelijkse werktijd.
+	Voeg een `PlanValidator` toe die per truckdag rij-, service- en storttijd
+	optelt. De limiet is 43.200 seconden (12 uur).
+
+- Laat de beginplanner capaciteit en tijd controleren.
+	Verdeel orders over beide trucks en trips. Meld orders waarvoor geen geldige
+	plek gevonden wordt.
+
+- Beperk of valideer elke move.
+	`Implementations/Application/RandomPlanMoveFactory.cs` kiest nu willekeurige
+	orders en routes. Voorkom dubbele bezoeken, ongeldige dagen, overbelasting
+	en te lange werkdagen. Draai ongeldige moves terug.
+
+- Herhaal de checkercontrole.
+	De gemelde donderdagroute heeft 151.890/100.000 liter en
+	56.429,4/43.200 seconden. Werk door tot beide fouten verdwenen zijn.
+
+Prioriteit 2 - juiste planning en score
+---------------------------------------
+- Houd bezoekfrequenties geldig.
+	Laat moves voldoen aan `PickupFrequencyRule`: het juiste aantal bezoeken op
+	een toegestaan weekpatroon.
+
+- Maak move-undo exact.
+	`Implementations/Application/AddressMoves.cs` herstelt
+	`SkippedAddressIds` niet altijd naar de vorige toestand. Test dat `Apply`
+	gevolgd door `Undo` exact hetzelfde plan oplevert.
+
+- Vergelijk de score met de checker.
+	Controleer in `Implementations/Application/ObjectiveFunction.cs` rijtijd,
+	servicetijd, 30 minuten storttijd per trip en de strafkosten.
+
+- Voeg tests toe.
+	Test loader, capaciteit, werktijd, bezoekpatronen, move-undo, score,
+	checkerformaat en een volledige run door de checker.
+
+- Controleer de negatieve serviceduur.
+	`ProblemDataLoader` zet de `-0,18` minuut van order 8942 stilzwijgend op nul.
+	Bevestig dat dit overeenkomt met de opdrachtdata of meld de afwijking.
+
+Prioriteit 3 - zoekmethode
+-------------------------
+- Rapporteer het werkelijke aantal iteraties.
+	`MaximumIterations` is een bovengrens. Met de huidige instellingen stopt de
+	solver rond 184.000 pogingen, ook als je 100.000.000 opgeeft.
+
+- Stem simulated annealing pas af nadat routes geldig zijn.
+	Optimaliseer daarna de parameters en rekentijd.

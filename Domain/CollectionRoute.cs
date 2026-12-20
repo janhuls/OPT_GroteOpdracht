@@ -4,4 +4,4 @@ namespace OPT_GroteOpdracht.Domain;
 public sealed record CollectionRoute(
     CollectionDay Day,
     int TruckId,
-    List<int> IntermediateMatrixNodeIds);
+    List<int> IntermediateAddressIds);

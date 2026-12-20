@@ -12,9 +12,6 @@ public sealed class CheckerSolutionWriter
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
 
-        var addressIdsByNode = problem.AddressesById.Values
-            .ToDictionary(address => address.MatrixNodeId, address => address.Id);
-
         var lines = new List<string>();
 
         foreach (var route in plan.Routes
@@ -23,16 +20,12 @@ public sealed class CheckerSolutionWriter
         {
             var sequence = 1;
 
-            foreach (var matrixNodeId in route.IntermediateMatrixNodeIds)
+            foreach (var addressId in route.IntermediateAddressIds)
             {
-                var addressId = matrixNodeId == problem.Rules.DepotNodeId
-                    ? 0
-                    : addressIdsByNode.GetValueOrDefault(matrixNodeId);
-
-                if (addressId == 0 && matrixNodeId != problem.Rules.DepotNodeId)
+                if (addressId != 0 && !problem.AddressesById.ContainsKey(addressId))
                 {
                     throw new InvalidOperationException(
-                        $"Matrix-node {matrixNodeId} heeft geen bekend adres-ID.");
+                        $"Onbekend Order-ID {addressId} in de route.");
                 }
 
                 lines.Add($"{route.TruckId + 1};{(int)route.Day + 1};{sequence};{addressId}");

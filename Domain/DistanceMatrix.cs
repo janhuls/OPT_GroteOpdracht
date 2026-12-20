@@ -5,12 +5,14 @@ public sealed record DistanceMatrix(
     IReadOnlyList<int> MatrixNodeIds,
     double[,] Values)
 {
+    private readonly Dictionary<int, int> _indexes = MatrixNodeIds
+        .Select((nodeId, index) => (nodeId, index))
+        .ToDictionary(item => item.nodeId, item => item.index);
+
     public double GetDistanceMinutes(int fromNodeId, int toNodeId)
     {
-        var fromIndex = FindNodeIndex(fromNodeId);
-        var toIndex = FindNodeIndex(toNodeId);
-
-        if (fromIndex < 0 || toIndex < 0)
+        if (!_indexes.TryGetValue(fromNodeId, out var fromIndex)
+            || !_indexes.TryGetValue(toNodeId, out var toIndex))
         {
             throw new ArgumentException($"Onbekende matrixlocatie: {fromNodeId} -> {toNodeId}");
         }
@@ -19,16 +21,4 @@ public sealed record DistanceMatrix(
         return Values[fromIndex, toIndex];
     }
 
-    private int FindNodeIndex(int nodeId)
-    {
-        for (var index = 0; index < MatrixNodeIds.Count; index++)
-        {
-            if (MatrixNodeIds[index] == nodeId)
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
 }

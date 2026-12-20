@@ -43,7 +43,7 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
                     plan.Routes.Add(route);
                 }
 
-                route.IntermediateMatrixNodeIds.Add(address.MatrixNodeId);
+                route.IntermediateAddressIds.Add(address.Id);
             }
         }
 
@@ -67,10 +67,9 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
             }
 
             // De capaciteit geldt voor gecomprimeerd afval; de compressiefactor wordt per bezoek toegepast.
-            var volume = route.IntermediateMatrixNodeIds.Sum(nodeId =>
-                problem.AddressesById.Values
-                    .FirstOrDefault(item => item.MatrixNodeId == nodeId)?.WasteVolumeLitresPerVisit
-                    * problem.Rules.WasteCompressionRatio ?? 0d);
+            var volume = route.IntermediateAddressIds.Sum(addressId =>
+                problem.AddressesById[addressId].WasteVolumeLitresPerVisit
+                * problem.Rules.WasteCompressionRatio);
 
             if (volume + address.WasteVolumeLitresPerVisit * problem.Rules.WasteCompressionRatio
                 <= problem.Rules.TruckCapacityLitresAfterCompaction)
