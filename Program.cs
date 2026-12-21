@@ -11,7 +11,7 @@ if (args.Length > 3)
 var outputPath = args.Length > 0
 	? Path.GetFullPath(args[0])
 	: Path.Combine(Directory.GetCurrentDirectory(), "Oplossingen/oplossing.txt");
-var maximumIterations = 10_000;
+var maximumIterations = 100_000;
 int? randomSeed = null;
 
 if (args.Length > 1
@@ -49,6 +49,8 @@ var options = new SimulatedAnnealingOptions(
 	RandomSeed: randomSeed);
 
 var plan = solver.Solve(problem, options);
+var repairedMissedOrders = new MissedOrderPlanImprover()
+	.InsertProfitableMissedOrders(problem, plan);
 var score = objective.Evaluate(problem, plan);
 var allSkippedPenalty = problem.AddressesById.Values.Sum(address =>
 	problem.Rules.IncorrectServicePenaltyMultiplier
@@ -77,28 +79,12 @@ new CheckerSolutionWriter().Write(problem, plan, outputPath);
 
 Console.WriteLine($"Iteraties uitgevoerd: {solver.LastIterationCount} / {maximumIterations}");
 Console.WriteLine($"Routes: {plan.Routes.Count}; niet bezochte orders: {unservedOrderCount}");
-
 foreach (var (reason, count) in plan.SkippedAddressReasons.Values
 	.GroupBy(reason => reason)
 	.Select(group => (Reason: group.Key, Count: group.Count()))
 	.OrderBy(item => item.Reason))
 {
 	Console.WriteLine($"Overgeslagen - {FormatSkipReason(reason)}: {count}");
-}
-
-var missedOrderOpportunities = MissedOrderOpportunityAnalyzer.Rank(problem, plan);
-if (missedOrderOpportunities.Count > 0)
-{
-	Console.WriteLine("Orders om eerst te onderzoeken (geschatte zelfstandige trip):");
-	foreach (var opportunity in missedOrderOpportunities.Take(10))
-	{
-		var skipReason = opportunity.SkipReason is PlanSkipReason reason
-			? FormatSkipReason(reason)
-			: "onbekend";
-		Console.WriteLine(
-			$"  Order {opportunity.AddressId}: netto indicatie {opportunity.EstimatedNetBenefitMinutes:F1} min; penalty {opportunity.AvoidedPenaltyMinutes:F1} min; tripkosten {opportunity.EstimatedStandaloneCostMinutes:F1} min; reden: {skipReason}");
-	}
-	Console.WriteLine("  Combineren met bestaande routes kan de werkelijke extra kosten verlagen.");
 }
 
 Console.WriteLine($"Totale kosten: {score.TotalCostMinutes:F2} minuten");

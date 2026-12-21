@@ -23,58 +23,68 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
             var rule = problem.Rules.PickupFrequencyRules
                 .FirstOrDefault(item => item.VisitsPerWeek == address.RequiredVisitsPerWeek);
 
-            var pattern = rule?.AllowedPatterns
+            var patterns = rule?.AllowedPatterns
                 .Select(item => item.Days
                     .Where(problem.Rules.OperatingDays.Contains)
+                    .Order()
                     .ToArray())
-                .FirstOrDefault(days => days.Length == address.RequiredVisitsPerWeek);
+                .Where(days => days.Length == address.RequiredVisitsPerWeek)
+                .ToArray();
 
-            if (pattern is null)
+            if (patterns is null || patterns.Length == 0)
             {
                 MarkSkipped(plan, address.Id, PlanSkipReason.NoAllowedPickupPattern);
                 continue;
             }
 
-            var assignments = new List<(CollectionDay Day, int TruckId, bool StartNewTrip)>();
-            var canScheduleAllVisits = true;
+            List<(CollectionDay Day, int TruckId, bool StartNewTrip)>? bestAssignments = null;
+            var bestAddedDuration = double.PositiveInfinity;
             var failureReason = PlanSkipReason.ExceedsDailyShift;
 
-            foreach (var day in pattern)
+            foreach (var pattern in patterns)
             {
-                var truckAssignment = SelectTruck(plan, problem, day, address, out failureReason);
-                if (truckAssignment is null)
+                var trialPlan = plan.DeepCopy();
+                var assignments = new List<(CollectionDay Day, int TruckId, bool StartNewTrip)>();
+                var patternIsFeasible = true;
+                var patternAddedDuration = 0d;
+
+                foreach (var day in pattern)
                 {
-                    canScheduleAllVisits = false;
-                    break;
+                    var truckAssignment = SelectTruck(
+                        trialPlan,
+                        problem,
+                        day,
+                        address,
+                        out var dayFailureReason);
+                    if (truckAssignment is null)
+                    {
+                        failureReason = dayFailureReason;
+                        patternIsFeasible = false;
+                        break;
+                    }
+
+                    var (truckId, startNewTrip, addedDuration) = truckAssignment.Value;
+                    assignments.Add((day, truckId, startNewTrip));
+                    patternAddedDuration += addedDuration;
+                    AddVisit(trialPlan, problem, day, truckId, address, startNewTrip);
                 }
 
-                assignments.Add((day, truckAssignment.Value.TruckId, truckAssignment.Value.StartNewTrip));
+                if (patternIsFeasible && patternAddedDuration < bestAddedDuration)
+                {
+                    bestAssignments = assignments;
+                    bestAddedDuration = patternAddedDuration;
+                }
             }
 
-            if (!canScheduleAllVisits)
+            if (bestAssignments is null)
             {
                 MarkSkipped(plan, address.Id, failureReason);
                 continue;
             }
 
-            foreach (var (day, truckId, startNewTrip) in assignments)
+            foreach (var (day, truckId, startNewTrip) in bestAssignments)
             {
-                var route = plan.Routes.FirstOrDefault(item =>
-                    item.Day == day && item.TruckId == truckId);
-
-                if (route is null)
-                {
-                    route = new CollectionRoute(day, truckId, []);
-                    plan.Routes.Add(route);
-                }
-
-                if (startNewTrip)
-                {
-                    route.IntermediateAddressIds.Add(0);
-                }
-
-                route.IntermediateAddressIds.Add(address.Id);
-                RouteSequenceOptimizer.ReorderNearestNeighbor(problem, route);
+                AddVisit(plan, problem, day, truckId, address, startNewTrip);
             }
         }
 
@@ -86,7 +96,7 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
         return plan;
     }
 
-    private static (int TruckId, bool StartNewTrip)? SelectTruck(
+    private static (int TruckId, bool StartNewTrip, double AddedDuration)? SelectTruck(
         CollectionPlan plan,
         ProblemInstance problem,
         CollectionDay day,
@@ -137,7 +147,33 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
 
         return bestOption is null
             ? null
-            : (bestOption.Value.TruckId, bestOption.Value.StartNewTrip);
+            : bestOption;
+    }
+
+    private static void AddVisit(
+        CollectionPlan plan,
+        ProblemInstance problem,
+        CollectionDay day,
+        int truckId,
+        Address address,
+        bool startNewTrip)
+    {
+        var route = plan.Routes.FirstOrDefault(item =>
+            item.Day == day && item.TruckId == truckId);
+
+        if (route is null)
+        {
+            route = new CollectionRoute(day, truckId, []);
+            plan.Routes.Add(route);
+        }
+
+        if (startNewTrip)
+        {
+            route.IntermediateAddressIds.Add(0);
+        }
+
+        route.IntermediateAddressIds.Add(address.Id);
+        RouteSequenceOptimizer.ReorderNearestNeighbor(problem, route);
     }
 
     private static double GetCurrentTripVolume(ProblemInstance problem, CollectionRoute route)

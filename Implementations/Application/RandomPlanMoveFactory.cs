@@ -114,7 +114,7 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
 
     private static IPlanMove? TryCreateTwoOpt(CollectionRoute[] routes, Random random)
     {
-        for (var attempt = 0; attempt < 64; attempt++)
+        for (var attempt = 0; attempt < 8; attempt++)
         {
             var route = routes[random.Next(routes.Length)];
             var tripRanges = new List<(int Start, int End)>();
@@ -169,7 +169,7 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
                 continue;
             }
 
-            var insertion = FindBestInsertion(problem, route, address);
+            var insertion = FindBestInsertion(problem, route, address, random);
             if (insertion is null)
             {
                 continue;
@@ -189,13 +189,20 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
     private static (int Position, bool StartNewTrip, double AddedMinutes)? FindBestInsertion(
         ProblemInstance problem,
         CollectionRoute route,
-        Address address)
+        Address address,
+        Random random)
     {
         var best = ((int Position, bool StartNewTrip, double AddedMinutes)?)null;
         var originalMinutes = RouteTimeCalculator.GetDurationMinutes(problem, route);
         var addressVolume = address.WasteVolumeLitresPerVisit * problem.Rules.WasteCompressionRatio;
 
-        for (var position = 0; position <= route.IntermediateAddressIds.Count; position++)
+        var candidatePositions = new HashSet<int> { 0, route.IntermediateAddressIds.Count };
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            candidatePositions.Add(random.Next(route.IntermediateAddressIds.Count + 1));
+        }
+
+        foreach (var position in candidatePositions)
         {
             var ordinaryStops = new List<int>(route.IntermediateAddressIds);
             ordinaryStops.Insert(position, address.Id);
