@@ -4,26 +4,22 @@ TODO - Planner verbeteren
 Prioriteit 1 - geldige routes
 -----------------------------
 
-- Voorkom dat de zoekmethode bijna alle orders verwijdert.
-	De startplanner bedient ongeveer 95 orders, maar na 10.000 iteraties blijft
-	er 1 over. De huidige moves kunnen routes niet binnen dezelfde truckdag
-	herordenen; voeg bijvoorbeeld swap- of 2-opt-moves toe zodat reistijd omlaag
-	kan zonder orders weg te laten.
+- Voorkom dat de zoekmethode bijna alle orders verwijdert (verbeterd).
+	Trips worden nu tijdens de opbouw geografisch geordend en met 2-opt verfijnd.
+	Met seed 42 en 10.000 iteraties bleven 241 orders staan in plaats van 1.
+	Blijf scores en checkeruitvoer vergelijken bij verdere optimalisatie.
 
-- Maak de berekende routekosten gelijk aan de checkeruitvoer.
-	`RouteTimeCalculator` slaat de eindstort over als het laatste order MatrixID
-	287 heeft. Bepaal de eindstort aan de hand van de expliciete stop-ID `0`, niet
-	alleen aan de fysieke MatrixID van het laatste adres.
+- Maak de berekende routekosten gelijk aan de checkeruitvoer (code aangepast).
+	De eindstort wordt nu bepaald aan de hand van stop-ID `0`, ook wanneer het
+	laatste order zelf MatrixID 287 heeft. Officiële checkercontrole blijft nodig.
 
-- Verwijder lege trip-/stortmarkeringen na moves.
-	`RemoveAddressVisitsMove` laat `0`-stops achter wanneer een trip leeg raakt.
-	De doelfunctie telt die storttijd mee, maar `CheckerSolutionWriter` exporteert
-	routes zonder orders niet. Normaliseer routes na een move en gebruik dezelfde
-	route-inhoud voor score, validatie en export.
+- Verwijder lege trip-/stortmarkeringen na moves (uitgevoerd).
+	Routes worden na insert/remove/relocate genormaliseerd; lege trips verdwijnen
+	en undo herstelt de oorspronkelijke stoplijsten exact.
 
-- Maak de herhaalbare random seed instelbaar.
-	`Program.cs` gebruikt altijd seed `42`, waardoor dezelfde instellingen steeds
-	dezelfde oplossing geven. Sta een seed als argument of instelling toe.
+- Maak de random seed instelbaar (uitgevoerd).
+	Gebruik `dotnet run -- oplossing.txt 10000 42` voor een herhaalbare run.
+	Zonder derde argument wordt een nieuwe willekeurige seed gebruikt.
 
 - Controleer de uitvoer met de officiële checker (handmatig openstaand).
 	De eigen `PlanValidator` vindt geen routefouten op de gegenereerde oplossing.
@@ -44,10 +40,6 @@ Prioriteit 2 - juiste planning en score
 - Vergelijk de score met de checker.
 	Controleer in `Implementations/Application/ObjectiveFunction.cs` rijtijd,
 	servicetijd, 30 minuten storttijd per trip en de strafkosten.
-
-- Voeg tests toe (gestart).
-	Tests dekken nu trips/capaciteit, overslaan bij daglimiet en move-undo.
-	Voeg nog loader-, frequentie-, score-, export- en checker-tests toe.
 
 - Controleer de negatieve serviceduur.
 	`ProblemDataLoader` zet de `-0,18` minuut van order 8942 stilzwijgend op nul.

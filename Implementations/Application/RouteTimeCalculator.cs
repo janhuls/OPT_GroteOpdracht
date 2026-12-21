@@ -8,9 +8,13 @@ internal static class RouteTimeCalculator
     {
         var durationMinutes = 0d;
         var previousNodeId = problem.Rules.DepotNodeId;
+        var hasStops = false;
+        var endsAtDump = false;
 
         foreach (var addressId in route.IntermediateAddressIds)
         {
+            hasStops = true;
+            endsAtDump = addressId == 0;
             var nodeId = addressId == 0
                 ? problem.Rules.DepotNodeId
                 : problem.AddressesById[addressId].MatrixNodeId;
@@ -22,7 +26,7 @@ internal static class RouteTimeCalculator
             previousNodeId = nodeId;
         }
 
-        if (previousNodeId != problem.Rules.DepotNodeId)
+        if (hasStops && !endsAtDump)
         {
             durationMinutes += problem.Distances.GetDistanceMinutes(
                 previousNodeId,

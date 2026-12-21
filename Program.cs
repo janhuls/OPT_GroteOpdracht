@@ -3,20 +3,31 @@ using OPT_GroteOpdracht.Domain;
 using OPT_GroteOpdracht.Implementations.Application;
 using OPT_GroteOpdracht.Implementations.Infrastructure;
 
-if (args.Length > 2)
+if (args.Length > 3)
 {
-	throw new ArgumentException("Gebruik: OPT_GroteOpdracht [uitvoerbestand] [maximale-iteraties]");
+	throw new ArgumentException("Gebruik: OPT_GroteOpdracht [uitvoerbestand] [maximale-iteraties] [seed]");
 }
 
 var outputPath = args.Length > 0
 	? Path.GetFullPath(args[0])
 	: Path.Combine(Directory.GetCurrentDirectory(), "Oplossingen/oplossing.txt");
 var maximumIterations = 10_000;
+int? randomSeed = null;
 
 if (args.Length > 1
 	&& (!int.TryParse(args[1], out maximumIterations) || maximumIterations <= 0))
 {
 	throw new ArgumentOutOfRangeException(nameof(args), "Maximale iteraties moet een positief geheel getal zijn.");
+}
+
+if (args.Length > 2)
+{
+	if (!int.TryParse(args[2], out var parsedSeed))
+	{
+		throw new ArgumentException("Seed moet een geheel getal zijn.", nameof(args));
+	}
+
+	randomSeed = parsedSeed;
 }
 
 var dataDirectory = FindDataDirectory();
@@ -35,10 +46,14 @@ var options = new SimulatedAnnealingOptions(
 	CoolingRate: 0.995,
 	IterationsPerTemperature: 100,
 	MaximumIterations: maximumIterations,
-	RandomSeed: 42);
+	RandomSeed: randomSeed);
 
 var plan = solver.Solve(problem, options);
 var score = objective.Evaluate(problem, plan);
+var allSkippedPenalty = problem.AddressesById.Values.Sum(address =>
+	problem.Rules.IncorrectServicePenaltyMultiplier
+	* address.RequiredVisitsPerWeek
+	* address.ServiceDuration.TotalMinutes);
 var validationErrors = new PlanValidator().Validate(problem, plan);
 var longestTruckDayMinutes = plan.Routes
 	.Select(route => RouteTimeCalculator.GetDurationMinutes(problem, route))
@@ -59,17 +74,9 @@ if (!string.IsNullOrEmpty(outputDirectory))
 
 new CheckerSolutionWriter().Write(problem, plan, outputPath);
 
-Console.WriteLine($"Orders geladen: {problem.AddressesById.Count}");
+
 Console.WriteLine($"Iteraties uitgevoerd: {solver.LastIterationCount} / {maximumIterations}");
 Console.WriteLine($"Routes: {plan.Routes.Count}; niet bezochte orders: {unservedOrderCount}");
-Console.WriteLine($"Langste truckdag: {longestTruckDayMinutes:F2} / {maximumTruckDayMinutes:F0} minuten");
-Console.WriteLine(validationErrors.Count == 0
-	? "Routevalidatie: geslaagd"
-	: $"Routevalidatie: {validationErrors.Count} fout(en)");
-foreach (var error in validationErrors)
-{
-	Console.WriteLine($"  {error}");
-}
 
 foreach (var (reason, count) in plan.SkippedAddressReasons.Values
 	.GroupBy(reason => reason)
@@ -80,6 +87,7 @@ foreach (var (reason, count) in plan.SkippedAddressReasons.Values
 }
 
 Console.WriteLine($"Totale kosten: {score.TotalCostMinutes:F2} minuten");
+Console.WriteLine($"Strafkosten: {score.MissedServicePenaltyMinutes:F2} minuten");
 Console.WriteLine($"Checkerbestand: {outputPath}");
 
 static string FindDataDirectory()

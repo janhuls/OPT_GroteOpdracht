@@ -69,7 +69,13 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
                 }
 
                 route.IntermediateAddressIds.Add(address.Id);
+                RouteSequenceOptimizer.ReorderNearestNeighbor(problem, route);
             }
+        }
+
+        foreach (var route in plan.Routes)
+        {
+            RouteSequenceOptimizer.Improve(problem, route);
         }
 
         return plan;
@@ -111,6 +117,7 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
 
             candidateStops.Add(address.Id);
             var candidateRoute = new CollectionRoute(day, truckId, candidateStops);
+            RouteSequenceOptimizer.ReorderNearestNeighbor(problem, candidateRoute);
             var duration = RouteTimeCalculator.GetDurationMinutes(problem, candidateRoute);
             if (duration <= RouteTimeCalculator.GetMaximumShiftMinutes(problem)
                 && (bestOption is null || duration < bestOption.Value.Duration))

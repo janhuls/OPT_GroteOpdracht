@@ -74,9 +74,53 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
             actions.Add(relocateMove);
         }
 
+        if (TryCreateTwoOpt(usableRoutes, random) is { } twoOptMove)
+        {
+            actions.Add(twoOptMove);
+        }
+
         return actions.Count == 0
             ? new NoOpMove()
             : actions[random.Next(actions.Count)];
+    }
+
+    private static IPlanMove? TryCreateTwoOpt(CollectionRoute[] routes, Random random)
+    {
+        for (var attempt = 0; attempt < 64; attempt++)
+        {
+            var route = routes[random.Next(routes.Length)];
+            var tripRanges = new List<(int Start, int End)>();
+            var tripStart = 0;
+
+            for (var position = 0; position <= route.IntermediateAddressIds.Count; position++)
+            {
+                if (position < route.IntermediateAddressIds.Count
+                    && route.IntermediateAddressIds[position] != 0)
+                {
+                    continue;
+                }
+
+                var tripEnd = position - 1;
+                if (tripEnd - tripStart >= 1)
+                {
+                    tripRanges.Add((tripStart, tripEnd));
+                }
+
+                tripStart = position + 1;
+            }
+
+            if (tripRanges.Count == 0)
+            {
+                continue;
+            }
+
+            var (start, end) = tripRanges[random.Next(tripRanges.Count)];
+            var firstPosition = random.Next(start, end);
+            var lastPosition = random.Next(firstPosition + 1, end + 1);
+            return new TwoOptMove(route, firstPosition, lastPosition);
+        }
+
+        return null;
     }
 
     private static IPlanMove? TryCreateInsert(
