@@ -1,7 +1,7 @@
 using OPT_GroteOpdracht.Application;
 using OPT_GroteOpdracht.Domain;
 
-namespace OPT_GroteOpdracht.Implementations.Application.Moves;
+namespace OPT_GroteOpdracht.Implementations.Application;
 
 public sealed class InsertAddressMove(
     CollectionRoute route,
@@ -16,6 +16,7 @@ public sealed class InsertAddressMove(
     private PlanSkipReason _previousReason;
 
     public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [route];
+    public IReadOnlyCollection<int> AffectedAddressIds => [addressId];
 
     public void Apply(CollectionPlan plan)
     {
@@ -60,6 +61,8 @@ public sealed class RemoveAddressMove(
     private PlanSkipReason _previousReason;
 
     public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [route];
+    
+    public IReadOnlyCollection<int> AffectedAddressIds => [addressId];
 
     public void Apply(CollectionPlan plan)
     {
@@ -101,6 +104,8 @@ public sealed class RemoveAddressVisitsMove(
     private PlanSkipReason _previousReason;
 
     public IReadOnlyCollection<CollectionRoute> AffectedRoutes => _originalRouteStops.Keys.ToArray();
+
+    public IReadOnlyCollection<int> AffectedAddressIds => [addressId];
 
     public void Apply(CollectionPlan plan)
     {
@@ -155,6 +160,8 @@ public sealed class RelocateAddressMove(
             ? [sourceRoute]
             : [sourceRoute, targetRoute];
 
+    public IReadOnlyCollection<int> AffectedAddressIds => [addressId];
+
     public void Apply(CollectionPlan plan)
     {
         _originalRouteStops = AffectedRoutes.ToDictionary(
@@ -198,6 +205,7 @@ public sealed class RelocateAddressMove(
 public sealed class NoOpMove : IPlanMove
 {
     public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [];
+    public IReadOnlyCollection<int> AffectedAddressIds => [];
 
     public void Apply(CollectionPlan plan) { }
     public void Undo(CollectionPlan plan) { }

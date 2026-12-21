@@ -49,8 +49,8 @@ public sealed class ObjectiveFunction : IObjectiveFunction
             if (service.Visits != address.RequiredVisitsPerWeek || !allowedPattern)
             {
                 missedServicePenalty += problem.Rules.IncorrectServicePenaltyMultiplier
-                    * address.RequiredVisitsPerWeek
-                    * address.ServiceDuration.TotalMinutes;
+                                        * address.RequiredVisitsPerWeek
+                                        * address.ServiceDuration.TotalMinutes;
             }
         }
 

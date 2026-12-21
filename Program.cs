@@ -1,11 +1,13 @@
-﻿using OPT_GroteOpdracht.Application;
+﻿using System.Globalization;
+using OPT_GroteOpdracht.Application;
 using OPT_GroteOpdracht.Domain;
 using OPT_GroteOpdracht.Implementations.Application;
 using OPT_GroteOpdracht.Implementations.Infrastructure;
 
-if (args.Length > 3)
+if (args.Length > 7)
 {
-	throw new ArgumentException("Gebruik: OPT_GroteOpdracht [uitvoerbestand] [maximale-iteraties] [seed]");
+	throw new ArgumentException(
+		"Gebruik: OPT_GroteOpdracht [uitvoerbestand] [maximale-iteraties] [seed] [starttemp] [mintemp] [coolingrate] [iteraties-per-temp]");
 }
 
 var outputPath = args.Length > 0
@@ -30,6 +32,11 @@ if (args.Length > 2)
 	randomSeed = parsedSeed;
 }
 
+var initialTemperature = ParseDoubleArgument(args, 3, 300, "starttemperatuur");
+var minimumTemperature = ParseDoubleArgument(args, 4, 0.01, "minimumtemperatuur");
+var coolingRate = ParseDoubleArgument(args, 5, 0.999, "afkoelsnelheid");
+var iterationsPerTemperature = ParseIntArgument(args, 6, 100, "iteraties per temperatuur");
+
 var dataDirectory = FindDataDirectory();
 var problem = new ProblemDataLoader().Load(
 	Path.Combine(dataDirectory, "Orderbestand.txt"),
@@ -41,10 +48,10 @@ var solver = new SimulatedAnnealingSolver(
 	new RandomPlanMoveFactory(),
 	objective);
 var options = new SimulatedAnnealingOptions(
-	InitialTemperature: 100,
-	MinimumTemperature: 0.01,
-	CoolingRate: 0.995,
-	IterationsPerTemperature: 100,
+	InitialTemperature: initialTemperature,
+	MinimumTemperature: minimumTemperature,
+	CoolingRate: coolingRate,
+	IterationsPerTemperature: iterationsPerTemperature,
 	MaximumIterations: maximumIterations,
 	RandomSeed: randomSeed);
 
@@ -78,6 +85,8 @@ new CheckerSolutionWriter().Write(problem, plan, outputPath);
 
 
 Console.WriteLine($"Iteraties uitgevoerd: {solver.LastIterationCount} / {maximumIterations}");
+Console.WriteLine(
+	$"Annealing: T0={initialTemperature:G}, Tmin={minimumTemperature:G}, koeling={coolingRate:G}, iteraties/temperatuur={iterationsPerTemperature}");
 Console.WriteLine($"Routes: {plan.Routes.Count}; niet bezochte orders: {unservedOrderCount}");
 foreach (var (reason, count) in plan.SkippedAddressReasons.Values
 	.GroupBy(reason => reason)
@@ -122,3 +131,34 @@ static string FormatSkipReason(PlanSkipReason reason) => reason switch
 	PlanSkipReason.RemovedBySearch => "verwijderd door zoekmethode",
 	_ => "onbekende reden"
 };
+
+static double ParseDoubleArgument(string[] arguments, int index, double defaultValue, string name)
+{
+	if (arguments.Length <= index)
+	{
+		return defaultValue;
+	}
+
+	if (!double.TryParse(arguments[index], NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+		|| !double.IsFinite(value))
+	{
+		throw new ArgumentException($"{name} moet een eindig getal zijn.", nameof(arguments));
+	}
+
+	return value;
+}
+
+static int ParseIntArgument(string[] arguments, int index, int defaultValue, string name)
+{
+	if (arguments.Length <= index)
+	{
+		return defaultValue;
+	}
+
+	if (!int.TryParse(arguments[index], out var value))
+	{
+		throw new ArgumentException($"{name} moet een geheel getal zijn.", nameof(arguments));
+	}
+
+	return value;
+}

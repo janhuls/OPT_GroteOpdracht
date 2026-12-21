@@ -1,5 +1,4 @@
 using OPT_GroteOpdracht.Application;
-using OPT_GroteOpdracht.Implementations.Application.Moves;
 using OPT_GroteOpdracht.Domain;
 
 namespace OPT_GroteOpdracht.Implementations.Application;
@@ -194,8 +193,7 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
     {
         var best = ((int Position, bool StartNewTrip, double AddedMinutes)?)null;
         var originalMinutes = RouteTimeCalculator.GetDurationMinutes(problem, route);
-        var addressVolume = address.WasteVolumeLitresPerVisit * problem.Rules.WasteCompressionRatio;
-
+        
         var candidatePositions = new HashSet<int> { 0, route.IntermediateAddressIds.Count };
         for (var attempt = 0; attempt < 6; attempt++)
         {
@@ -225,9 +223,8 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
             {
                 return;
             }
-
-            var candidateRoute = route with { IntermediateAddressIds = stops };
-            var duration = RouteTimeCalculator.GetDurationMinutes(problem, candidateRoute);
+            
+            var duration = RouteTimeCalculator.GetDurationMinutesForStops(problem, stops);
             if (duration > RouteTimeCalculator.GetMaximumShiftMinutes(problem))
             {
                 return;

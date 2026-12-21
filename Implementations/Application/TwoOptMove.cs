@@ -1,7 +1,7 @@
 using OPT_GroteOpdracht.Application;
 using OPT_GroteOpdracht.Domain;
 
-namespace OPT_GroteOpdracht.Implementations.Application.Moves;
+namespace OPT_GroteOpdracht.Implementations.Application;
 
 public sealed class TwoOptMove(
     CollectionRoute route,
@@ -9,6 +9,8 @@ public sealed class TwoOptMove(
     int endPosition) : IPlanMove
 {
     public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [route];
+
+    public IReadOnlyCollection<int> AffectedAddressIds => [];
 
     public void Apply(CollectionPlan plan)
     {

@@ -35,8 +35,8 @@ public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
         var currentPlan = _initialPlanBuilder.Build(problem);
         var currentScore = _objectiveFunction.Evaluate(problem, currentPlan);
         // Current mag tijdelijk slechter worden, maar best blijft de beste oplossing van de hele run.
-        var bestPlan = currentPlan.DeepCopy();
-        var bestCost = currentScore.TotalCostMinutes;
+        //var bestPlan = currentPlan.DeepCopy(); beste plan weggehaald, we pakken gwn de curren aan het einde 
+        //var bestCost = currentScore.TotalCostMinutes;
         var temperature = options.InitialTemperature;
         var iterationsAtTemperature = 0;
 
@@ -71,11 +71,11 @@ public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
             {
                 currentScore = candidateScore;
 
-                if (currentScore.TotalCostMinutes < bestCost)
-                {
-                    bestCost = currentScore.TotalCostMinutes;
-                    bestPlan = currentPlan.DeepCopy();
-                }
+                //if (currentScore.TotalCostMinutes < bestCost)
+                //{
+                //    bestCost = currentScore.TotalCostMinutes;
+                //    bestPlan = currentPlan.DeepCopy();
+                //}
             }
             else
             {
@@ -90,9 +90,8 @@ public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
                 iterationsAtTemperature = 0;
             }
         }
-
-        // TODO: voeg een optioneel stopcriterium toe wanneer de beste score lang niet verbetert.
-        return bestPlan;
+        
+        return currentPlan;
     }
 
     private static void ValidateOptions(SimulatedAnnealingOptions options)

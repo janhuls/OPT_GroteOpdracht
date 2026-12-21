@@ -43,19 +43,13 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
 
             foreach (var pattern in patterns)
             {
-                var trialPlan = plan.DeepCopy();
                 var assignments = new List<(CollectionDay Day, int TruckId, bool StartNewTrip)>();
                 var patternIsFeasible = true;
                 var patternAddedDuration = 0d;
 
                 foreach (var day in pattern)
                 {
-                    var truckAssignment = SelectTruck(
-                        trialPlan,
-                        problem,
-                        day,
-                        address,
-                        out var dayFailureReason);
+                    var truckAssignment = SelectTruck(plan, problem, day, address, out var dayFailureReason);
                     if (truckAssignment is null)
                     {
                         failureReason = dayFailureReason;
@@ -66,7 +60,6 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
                     var (truckId, startNewTrip, addedDuration) = truckAssignment.Value;
                     assignments.Add((day, truckId, startNewTrip));
                     patternAddedDuration += addedDuration;
-                    AddVisit(trialPlan, problem, day, truckId, address, startNewTrip);
                 }
 
                 if (patternIsFeasible && patternAddedDuration < bestAddedDuration)
