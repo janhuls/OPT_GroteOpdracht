@@ -79,10 +79,38 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
             actions.Add(twoOptMove);
         }
 
-        return actions.Count == 0
-            ? new NoOpMove()
-            : actions[random.Next(actions.Count)];
+        return SelectWeightedMove(actions, random);
     }
+
+    private static IPlanMove SelectWeightedMove(IReadOnlyList<IPlanMove> actions, Random random)
+    {
+        if (actions.Count == 0)
+        {
+            return new NoOpMove();
+        }
+
+        var totalWeight = actions.Sum(GetMoveWeight);
+        var selection = random.Next(totalWeight);
+        foreach (var action in actions)
+        {
+            selection -= GetMoveWeight(action);
+            if (selection < 0)
+            {
+                return action;
+            }
+        }
+
+        return actions[^1];
+    }
+
+    private static int GetMoveWeight(IPlanMove move) => move switch
+    {
+        RemoveAddressVisitsMove => 1,
+        InsertAddressMove => 3,
+        RelocateAddressMove => 2,
+        TwoOptMove => 2,
+        _ => 1
+    };
 
     private static IPlanMove? TryCreateTwoOpt(CollectionRoute[] routes, Random random)
     {
@@ -141,17 +169,96 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
                 continue;
             }
 
-            var startNewTrip = GetCurrentTripVolume(problem, route) + currentVolume
-                > problem.Rules.TruckCapacityLitresAfterCompaction;
+            var insertion = FindBestInsertion(problem, route, address);
+            if (insertion is null)
+            {
+                continue;
+            }
+
             return new InsertAddressMove(
                 route,
-                route.IntermediateAddressIds.Count,
+                insertion.Value.Position,
                 address.Id,
                 address.Id,
-                startNewTrip);
+                insertion.Value.StartNewTrip);
         }
 
         return null;
+    }
+
+    private static (int Position, bool StartNewTrip, double AddedMinutes)? FindBestInsertion(
+        ProblemInstance problem,
+        CollectionRoute route,
+        Address address)
+    {
+        var best = ((int Position, bool StartNewTrip, double AddedMinutes)?)null;
+        var originalMinutes = RouteTimeCalculator.GetDurationMinutes(problem, route);
+        var addressVolume = address.WasteVolumeLitresPerVisit * problem.Rules.WasteCompressionRatio;
+
+        for (var position = 0; position <= route.IntermediateAddressIds.Count; position++)
+        {
+            var ordinaryStops = new List<int>(route.IntermediateAddressIds);
+            ordinaryStops.Insert(position, address.Id);
+            ConsiderCandidate(ordinaryStops, position, false);
+
+            if (position == 0 || route.IntermediateAddressIds[position - 1] != 0)
+            {
+                var newTripStops = new List<int>(route.IntermediateAddressIds);
+                newTripStops.Insert(position, 0);
+                newTripStops.Insert(position + 1, address.Id);
+                ConsiderCandidate(newTripStops, position, true);
+            }
+        }
+
+        return best;
+
+        void ConsiderCandidate(List<int> stops, int position, bool startNewTrip)
+        {
+            if (!HasValidTripCapacity(problem, stops))
+            {
+                return;
+            }
+
+            var candidateRoute = route with { IntermediateAddressIds = stops };
+            var duration = RouteTimeCalculator.GetDurationMinutes(problem, candidateRoute);
+            if (duration > RouteTimeCalculator.GetMaximumShiftMinutes(problem))
+            {
+                return;
+            }
+
+            var addedMinutes = duration - originalMinutes;
+            if (best is null || addedMinutes < best.Value.AddedMinutes)
+            {
+                best = (position, startNewTrip, addedMinutes);
+            }
+        }
+    }
+
+    private static bool HasValidTripCapacity(ProblemInstance problem, IReadOnlyList<int> stops)
+    {
+        var tripVolume = 0d;
+        foreach (var addressId in stops)
+        {
+            if (addressId == 0)
+            {
+                if (tripVolume > problem.Rules.TruckCapacityLitresAfterCompaction)
+                {
+                    return false;
+                }
+
+                tripVolume = 0;
+                continue;
+            }
+
+            tripVolume += problem.AddressesById[addressId].WasteVolumeLitresPerVisit
+                * problem.Rules.WasteCompressionRatio;
+            if (tripVolume > problem.Rules.TruckCapacityLitresAfterCompaction)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static IPlanMove? TryCreateRelocate(
