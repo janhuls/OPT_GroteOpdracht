@@ -1,47 +1,57 @@
-TODO - Planner verbeteren
-=========================
+TODO - Naar een checker-score onder 6000
+========================================
 
 
-Prioriteit 2 - juiste planning en score
+Prioriteit 1 
 ---------------------------------------
-- Houd bezoekfrequenties geldig (basis uitgevoerd).
-	Insert/relocate volgen toegestane patronen; remove verwijdert de volledige
-	weekset. Verifieer dit nog met tests en de checker.
 
-- Maak move-undo exact.
-	Insert en volledige orderverwijdering herstellen routes en skipdiagnostiek.
-	De tests controleren dat `Apply` + `Undo` de beginsituatie terugzet.
+- Rangschik gemiste orders op besparing.
+	Bereken per order de vermeden straf: `3 x frequentie x servicetijd`. Vergelijk
+	die met de extra rij-, service- en storttijd om het order in te plannen.
+	Gebruik deze ranglijst om te zien welke orders de score het meest drukken.
 
-- Vergelijk de score met de checker.
-	Controleer in `Implementations/Application/ObjectiveFunction.cs` rijtijd,
-	servicetijd, 30 minuten storttijd per trip en de strafkosten.
 
-- Controleer de negatieve serviceduur.
-	`ProblemDataLoader` zet de `-0,18` minuut van order 8942 stilzwijgend op nul.
-	Bevestig dat dit overeenkomt met de opdrachtdata of meld de afwijking.
+Prioriteit 2 - meer waardevolle orders inplannen
+-----------------------------------------------
+- Vervang invoervolgorde door waardevolle orderselectie.
+	In `InitialPlanBuilder` worden orders nu grotendeels in bestandvolgorde
+	geplaatst. Probeer eerst orders met de hoogste strafbesparing ten opzichte
+	van hun servicetijd en verwachte extra rijtijd. Vergelijk de selectie met de
+	baseline op dezelfde seed.
 
-Prioriteit 3 - zoekmethode
--------------------------
-- Rapporteer het werkelijke aantal iteraties (uitgevoerd).
-	De console toont werkelijk uitgevoerd / maximaal opgegeven. Afkoeling kan
-	eerder stoppen dan `MaximumIterations`.
+- Verbeter de truck- en dagkeuze.
+	Kies voor ieder verplicht bezoek de truck/dagcombinatie met de laagste
+	incrementele routekost, inclusief capaciteit, storttijd en resterende shift.
+	Behandel alle bezoeken van één order als één toewijzing: plan ze allemaal of
+	laat het order volledig weg.
 
-- Stem simulated annealing pas af nadat routes geldig zijn.
-	Optimaliseer daarna de parameters en rekentijd.
+- Heroptimaliseer de route na invoegen.
+	Gebruik lokale invoegposities en 2-opt/swap om reistijd te verlagen zonder
+	orders te verwijderen. Accepteer alleen routes die capaciteit, frequentie en
+	720 minuten per truckdag respecteren.
 
-Prioriteit 4 - snelheid per iteratie
-------------------------------------
-- Meet een baseline en vergelijk iteraties per seconde na elke optimalisatie.
-	Gebruik dezelfde data, random seed en iteratie-instelling; noteer de totale
-	looptijd en houd rekening met de vaste laadtijd van de afstandsmatrix.
 
-- Profileer de resterende hot path in `RandomPlanMoveFactory` en `Evaluate`.
-	Zoek naar LINQ-allocaties en herhaalde route-/adres-scans die nog per candidate
-	worden uitgevoerd.
+Prioriteit 3 - voorkomen dat annealing orders weggooit
+-----------------------------------------------------
+- Beperk verwijdermoves of maak ze waarde-gestuurd.
+	Een remove verlaagt routekosten, maar betaalt pas de bijbehorende orderstraf.
+	Test een lagere kans op remove, of kies verwijderingen op basis van de
+	verhouding tussen routebesparing en penalty. Verwijder een order alleen als
+	de totale score daardoor verbetert.
 
-- Onderzoek incrementele scoreberekening per move.
-	Bereken alleen de gewijzigde route en bezoekstatus, maar behoud een volledige
-	scoreberekening als controle en vergelijk beide scores in tests.
+- Gebruik meerdere starts en bewaar de beste geldige oplossing.
+	Voer meerdere seeds uit, bewaar iedere keer de beste oplossing, en exporteer
+	alleen de beste oplossing na interne validatie. Rapporteer seed en score.
 
-- Valideer iedere performancewijziging met de checker.
-	Controleer dat score, capaciteit, werktijd en bezoekpatronen niet veranderen.
+- Stem temperatuur op de kostenverschillen af.
+	Meet de grootte van routewijzigingen en pas starttemperatuur/afkoeling daarop
+	aan. Verhoog niet alleen het iteratieaantal: huidige runs laten zien dat extra
+	iteraties zonder betere buurkeuzes nog steeds bijna alles kunnen verwijderen.
+
+
+Overige controles
+-----------------
+- Bevestig dat de negatieve serviceduur van order 8942 (`-0,18` minuut) volgens
+	de opdrachtdata op nul moet worden gezet.
+- Profileer pas nadat de score verbetert; versnel geen zoekmethode die
+	voornamelijk orders verwijdert.

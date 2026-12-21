@@ -12,7 +12,12 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
 
         var plan = new CollectionPlan();
 
-        foreach (var address in problem.AddressesById.Values)
+        var orderedAddresses = problem.AddressesById.Values
+            .OrderByDescending(address =>
+                MissedOrderOpportunityAnalyzer.EstimateStandaloneNetBenefit(problem, address))
+            .ThenBy(address => address.Id);
+
+        foreach (var address in orderedAddresses)
         {
             // Zoek alleen patronen met precies de gevraagde frequentie en toegestane werkdagen.
             var rule = problem.Rules.PickupFrequencyRules
@@ -97,7 +102,7 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
             return null;
         }
 
-        (int TruckId, bool StartNewTrip, double Duration)? bestOption = null;
+        (int TruckId, bool StartNewTrip, double AddedDuration)? bestOption = null;
 
         for (var truckId = 0; truckId < problem.Rules.TruckCount; truckId++)
         {
@@ -119,10 +124,14 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
             var candidateRoute = new CollectionRoute(day, truckId, candidateStops);
             RouteSequenceOptimizer.ReorderNearestNeighbor(problem, candidateRoute);
             var duration = RouteTimeCalculator.GetDurationMinutes(problem, candidateRoute);
+            var existingDuration = route is null
+                ? 0
+                : RouteTimeCalculator.GetDurationMinutes(problem, route);
+            var addedDuration = duration - existingDuration;
             if (duration <= RouteTimeCalculator.GetMaximumShiftMinutes(problem)
-                && (bestOption is null || duration < bestOption.Value.Duration))
+                && (bestOption is null || addedDuration < bestOption.Value.AddedDuration))
             {
-                bestOption = (truckId, startNewTrip, duration);
+                bestOption = (truckId, startNewTrip, addedDuration);
             }
         }
 

@@ -86,6 +86,21 @@ foreach (var (reason, count) in plan.SkippedAddressReasons.Values
 	Console.WriteLine($"Overgeslagen - {FormatSkipReason(reason)}: {count}");
 }
 
+var missedOrderOpportunities = MissedOrderOpportunityAnalyzer.Rank(problem, plan);
+if (missedOrderOpportunities.Count > 0)
+{
+	Console.WriteLine("Orders om eerst te onderzoeken (geschatte zelfstandige trip):");
+	foreach (var opportunity in missedOrderOpportunities.Take(10))
+	{
+		var skipReason = opportunity.SkipReason is PlanSkipReason reason
+			? FormatSkipReason(reason)
+			: "onbekend";
+		Console.WriteLine(
+			$"  Order {opportunity.AddressId}: netto indicatie {opportunity.EstimatedNetBenefitMinutes:F1} min; penalty {opportunity.AvoidedPenaltyMinutes:F1} min; tripkosten {opportunity.EstimatedStandaloneCostMinutes:F1} min; reden: {skipReason}");
+	}
+	Console.WriteLine("  Combineren met bestaande routes kan de werkelijke extra kosten verlagen.");
+}
+
 Console.WriteLine($"Totale kosten: {score.TotalCostMinutes:F2} minuten");
 Console.WriteLine($"Strafkosten: {score.MissedServicePenaltyMinutes:F2} minuten");
 Console.WriteLine($"Checkerbestand: {outputPath}");
