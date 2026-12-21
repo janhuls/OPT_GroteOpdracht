@@ -2,22 +2,13 @@ TODO - Naar een checker-score onder 6000
 ========================================
 
 
-Prioriteit 1 
----------------------------------------
-
-- Rangschik gemiste orders op besparing.
-	Bereken per order de vermeden straf: `3 x frequentie x servicetijd`. Vergelijk
-	die met de extra rij-, service- en storttijd om het order in te plannen.
-	Gebruik deze ranglijst om te zien welke orders de score het meest drukken.
-
 
 Prioriteit 2 - meer waardevolle orders inplannen
 -----------------------------------------------
 - Vervang invoervolgorde door waardevolle orderselectie.
-	In `InitialPlanBuilder` worden orders nu grotendeels in bestandvolgorde
-	geplaatst. Probeer eerst orders met de hoogste strafbesparing ten opzichte
-	van hun servicetijd en verwachte extra rijtijd. Vergelijk de selectie met de
-	baseline op dezelfde seed.
+	De builder sorteert nu op geschatte penaltybesparing minus zelfstandige
+	tripkosten. Verbeter deze schatting met de echte marginale kosten van het
+gekozen weekpatroon en vergelijk op vaste seeds.
 
 - Verbeter de truck- en dagkeuze.
 	Kies voor ieder verplicht bezoek de truck/dagcombinatie met de laagste
@@ -38,6 +29,8 @@ Prioriteit 3 - voorkomen dat annealing orders weggooit
 	Test een lagere kans op remove, of kies verwijderingen op basis van de
 	verhouding tussen routebesparing en penalty. Verwijder een order alleen als
 	de totale score daardoor verbetert.
+	Een gewogen remove-proef is gestart, maar gaf geen duidelijke scorewinst;
+	meet deze opnieuw na de verbeterde beginplanner.
 
 - Gebruik meerdere starts en bewaar de beste geldige oplossing.
 	Voer meerdere seeds uit, bewaar iedere keer de beste oplossing, en exporteer
