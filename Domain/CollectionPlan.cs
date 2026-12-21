@@ -9,6 +9,9 @@ public sealed class CollectionPlan
     /// <summary>Adressen die bewust niet in een route zijn opgenomen.</summary>
     public HashSet<int> SkippedAddressIds { get; } = [];
 
+    /// <summary>Reden waarom een adres niet volledig is ingepland.</summary>
+    public Dictionary<int, PlanSkipReason> SkippedAddressReasons { get; } = [];
+
     /// <summary>Maakt een onafhankelijke kopie van de routes en overgeslagen adressen.</summary>
     public CollectionPlan DeepCopy()
     {
@@ -23,6 +26,11 @@ public sealed class CollectionPlan
         }
 
         copy.SkippedAddressIds.UnionWith(SkippedAddressIds);
+        foreach (var (addressId, reason) in SkippedAddressReasons)
+        {
+            copy.SkippedAddressReasons.Add(addressId, reason);
+        }
+
         return copy;
     }
 }

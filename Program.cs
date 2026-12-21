@@ -1,4 +1,5 @@
 ﻿using OPT_GroteOpdracht.Application;
+using OPT_GroteOpdracht.Domain;
 using OPT_GroteOpdracht.Implementations.Application;
 using OPT_GroteOpdracht.Implementations.Infrastructure;
 
@@ -38,6 +39,12 @@ var options = new SimulatedAnnealingOptions(
 
 var plan = solver.Solve(problem, options);
 var score = objective.Evaluate(problem, plan);
+var validationErrors = new PlanValidator().Validate(problem, plan);
+var longestTruckDayMinutes = plan.Routes
+	.Select(route => RouteTimeCalculator.GetDurationMinutes(problem, route))
+	.DefaultIfEmpty(0)
+	.Max();
+var maximumTruckDayMinutes = RouteTimeCalculator.GetMaximumShiftMinutes(problem);
 var servedAddressIds = plan.Routes
 	.SelectMany(route => route.IntermediateAddressIds)
 	.Where(addressId => addressId != 0)
@@ -53,7 +60,25 @@ if (!string.IsNullOrEmpty(outputDirectory))
 new CheckerSolutionWriter().Write(problem, plan, outputPath);
 
 Console.WriteLine($"Orders geladen: {problem.AddressesById.Count}");
+Console.WriteLine($"Iteraties uitgevoerd: {solver.LastIterationCount} / {maximumIterations}");
 Console.WriteLine($"Routes: {plan.Routes.Count}; niet bezochte orders: {unservedOrderCount}");
+Console.WriteLine($"Langste truckdag: {longestTruckDayMinutes:F2} / {maximumTruckDayMinutes:F0} minuten");
+Console.WriteLine(validationErrors.Count == 0
+	? "Routevalidatie: geslaagd"
+	: $"Routevalidatie: {validationErrors.Count} fout(en)");
+foreach (var error in validationErrors)
+{
+	Console.WriteLine($"  {error}");
+}
+
+foreach (var (reason, count) in plan.SkippedAddressReasons.Values
+	.GroupBy(reason => reason)
+	.Select(group => (Reason: group.Key, Count: group.Count()))
+	.OrderBy(item => item.Reason))
+{
+	Console.WriteLine($"Overgeslagen - {FormatSkipReason(reason)}: {count}");
+}
+
 Console.WriteLine($"Totale kosten: {score.TotalCostMinutes:F2} minuten");
 Console.WriteLine($"Checkerbestand: {outputPath}");
 
@@ -79,3 +104,12 @@ static string FindDataDirectory()
 	throw new DirectoryNotFoundException(
 		"Kon Data/Orderbestand.txt en Data/AfstandenMatrix.txt niet vinden.");
 }
+
+static string FormatSkipReason(PlanSkipReason reason) => reason switch
+{
+	PlanSkipReason.NoAllowedPickupPattern => "geen toegestaan bezoekpatroon",
+	PlanSkipReason.ExceedsTruckCapacity => "boven truckcapaciteit",
+	PlanSkipReason.ExceedsDailyShift => "daglimiet overschreden",
+	PlanSkipReason.RemovedBySearch => "verwijderd door zoekmethode",
+	_ => "onbekende reden"
+};

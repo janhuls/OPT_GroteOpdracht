@@ -10,6 +10,8 @@ public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
     private readonly IPlanMoveFactory _moveFactory;
     private readonly IObjectiveFunction _objectiveFunction;
 
+    public int LastIterationCount { get; private set; }
+
     public SimulatedAnnealingSolver(
         IInitialPlanBuilder initialPlanBuilder,
         IPlanMoveFactory moveFactory,
@@ -26,6 +28,7 @@ public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
         SimulatedAnnealingOptions options)
     {
         ValidateOptions(options);
+        LastIterationCount = 0;
 
         // Met een seed is dezelfde run opnieuw uit te voeren; zonder seed varieert de random search.
         var random = options.RandomSeed is int seed ? new Random(seed) : new Random();
@@ -41,6 +44,7 @@ public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
              iteration < options.MaximumIterations && temperature > options.MinimumTemperature;
              iteration++)
         {
+            LastIterationCount = iteration + 1;
             var move = _moveFactory.CreateRandomMove(problem, currentPlan, random);
             move.Apply(currentPlan);
 

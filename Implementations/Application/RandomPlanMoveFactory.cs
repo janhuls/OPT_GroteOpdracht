@@ -40,72 +40,162 @@ public sealed class RandomPlanMoveFactory : IPlanMoveFactory
                     && stop.route.IntermediateAddressIds[stop.position - 1] == 0
                     && stop.route.IntermediateAddressIds[stop.position + 1] == 0))
             .ToArray();
-
-        var insertableAddresses = addresses
-            .Where(address => address.WasteVolumeLitresPerVisit * problem.Rules.WasteCompressionRatio
-                <= problem.Rules.TruckCapacityLitresAfterCompaction)
+        var removableAddressIds = removableStops
+            .Select(stop => stop.addressId)
+            .Distinct()
+            .Where(addressId => removableStops
+                .Where(stop => stop.addressId == addressId)
+                .All(stop => !(stop.position > 0
+                    && stop.position + 1 < stop.route.IntermediateAddressIds.Count
+                    && stop.route.IntermediateAddressIds[stop.position - 1] == 0
+                    && stop.route.IntermediateAddressIds[stop.position + 1] == 0)))
             .ToArray();
 
-        var availableActions = new List<int>();
-        if (insertableAddresses.Length > 0 && usableRoutes.Length > 0)
+        var actions = new List<IPlanMove>();
+        if (TryCreateInsert(problem, currentPlan, addresses, usableRoutes, random) is { } insertMove)
         {
-            availableActions.Add(0);
+            actions.Add(insertMove);
         }
 
-        if (removableStops.Length > 0)
+        if (removableAddressIds.Length > 0)
         {
-            availableActions.Add(1);
+            var addressId = removableAddressIds[random.Next(removableAddressIds.Length)];
+            var visits = usableRoutes
+                .SelectMany(route => route.IntermediateAddressIds
+                    .Select((candidateId, position) => (Route: route, Position: position, AddressId: candidateId)))
+                .Where(visit => visit.AddressId == addressId)
+                .Select(visit => (visit.Route, visit.Position))
+                .ToArray();
+            actions.Add(new RemoveAddressVisitsMove(addressId, visits));
         }
 
-        if (removableStops.Length > 0 && usableRoutes.Length > 1)
+        if (TryCreateRelocate(problem, currentPlan, usableRoutes, removableStops, random) is { } relocateMove)
         {
-            availableActions.Add(2);
+            actions.Add(relocateMove);
         }
 
-        if (availableActions.Count == 0)
-        {
-            return new NoOpMove();
-        }
+        return actions.Count == 0
+            ? new NoOpMove()
+            : actions[random.Next(actions.Count)];
+    }
 
-        // De move types wijzigen elk een klein deel van het plan, zodat de solver die kan terugdraaien.
-        var action = availableActions[random.Next(availableActions.Count)];
-
-        if (action == 0)
+    private static IPlanMove? TryCreateInsert(
+        ProblemInstance problem,
+        CollectionPlan plan,
+        Address[] addresses,
+        CollectionRoute[] routes,
+        Random random)
+    {
+        for (var attempt = 0; attempt < 64; attempt++)
         {
-            var address = insertableAddresses[random.Next(insertableAddresses.Length)];
-            var route = usableRoutes[random.Next(usableRoutes.Length)];
-            var addressVolume = address.WasteVolumeLitresPerVisit
-                * problem.Rules.WasteCompressionRatio;
-            var insertStartsNewTrip = GetCurrentTripVolume(problem, route) + addressVolume
+            var address = addresses[random.Next(addresses.Length)];
+            var route = routes[random.Next(routes.Length)];
+            var currentVolume = address.WasteVolumeLitresPerVisit * problem.Rules.WasteCompressionRatio;
+            if (currentVolume > problem.Rules.TruckCapacityLitresAfterCompaction
+                || !CanAddVisitOnDay(problem, plan, address, route.Day))
+            {
+                continue;
+            }
+
+            var startNewTrip = GetCurrentTripVolume(problem, route) + currentVolume
                 > problem.Rules.TruckCapacityLitresAfterCompaction;
-            var position = route.IntermediateAddressIds.Count;
-            return new InsertAddressMove(route, position, address.Id, address.Id, insertStartsNewTrip);
+            return new InsertAddressMove(
+                route,
+                route.IntermediateAddressIds.Count,
+                address.Id,
+                address.Id,
+                startNewTrip);
         }
 
-        if (action == 1 && removableStops.Length > 0)
+        return null;
+    }
+
+    private static IPlanMove? TryCreateRelocate(
+        ProblemInstance problem,
+        CollectionPlan plan,
+        CollectionRoute[] routes,
+        (CollectionRoute route, int position, int addressId)[] stops,
+        Random random)
+    {
+        if (routes.Length < 2 || stops.Length == 0)
         {
-            var stop = removableStops[random.Next(removableStops.Length)];
-            return new RemoveAddressMove(stop.route, stop.position, stop.addressId, stop.addressId);
+            return null;
         }
 
-        // Kies een andere route; start daarin zo nodig een verse trip.
-        var source = removableStops[random.Next(removableStops.Length)];
-        var destinations = usableRoutes
-            .Where(route => !ReferenceEquals(route, source.route))
+        for (var attempt = 0; attempt < 64; attempt++)
+        {
+            var source = stops[random.Next(stops.Length)];
+            var target = routes[random.Next(routes.Length)];
+            if (ReferenceEquals(source.route, target)
+                || !CanRelocateVisitToDay(problem, plan, source, target.Day))
+            {
+                continue;
+            }
+
+            var addressVolume = problem.AddressesById[source.addressId].WasteVolumeLitresPerVisit
+                * problem.Rules.WasteCompressionRatio;
+            if (addressVolume > problem.Rules.TruckCapacityLitresAfterCompaction)
+            {
+                continue;
+            }
+
+            var startNewTrip = GetCurrentTripVolume(problem, target) + addressVolume
+                > problem.Rules.TruckCapacityLitresAfterCompaction;
+            return new RelocateAddressMove(
+                source.route,
+                source.position,
+                target,
+                target.IntermediateAddressIds.Count,
+                source.addressId,
+                startNewTrip);
+        }
+
+        return null;
+    }
+
+    private static bool CanAddVisitOnDay(
+        ProblemInstance problem,
+        CollectionPlan plan,
+        Address address,
+        CollectionDay newDay)
+    {
+        var existingRoutes = plan.Routes
+            .Where(route => route.IntermediateAddressIds.Contains(address.Id))
             .ToArray();
-        var target = destinations[random.Next(destinations.Length)];
-        var relocatedAddressVolume = problem.AddressesById[source.addressId].WasteVolumeLitresPerVisit
-            * problem.Rules.WasteCompressionRatio;
-        var relocateStartsNewTrip = GetCurrentTripVolume(problem, target) + relocatedAddressVolume
-            > problem.Rules.TruckCapacityLitresAfterCompaction;
-        var targetPosition = target.IntermediateAddressIds.Count;
-        return new RelocateAddressMove(
-            source.route,
-            source.position,
-            target,
-            targetPosition,
-            source.addressId,
-            relocateStartsNewTrip);
+        if (existingRoutes.Length >= address.RequiredVisitsPerWeek
+            || existingRoutes.Any(route => route.Day == newDay))
+        {
+            return false;
+        }
+
+        var visitedDays = existingRoutes.Select(route => route.Day).Append(newDay).ToHashSet();
+        var rule = problem.Rules.PickupFrequencyRules
+            .FirstOrDefault(item => item.VisitsPerWeek == address.RequiredVisitsPerWeek);
+
+        return rule?.AllowedPatterns.Any(pattern => visitedDays.All(pattern.Days.Contains)) == true;
+    }
+
+    private static bool CanRelocateVisitToDay(
+        ProblemInstance problem,
+        CollectionPlan plan,
+        (CollectionRoute route, int position, int addressId) source,
+        CollectionDay newDay)
+    {
+        var address = problem.AddressesById[source.addressId];
+        var otherRoutes = plan.Routes
+            .Where(route => !ReferenceEquals(route, source.route)
+                && route.IntermediateAddressIds.Contains(source.addressId))
+            .ToArray();
+        if (otherRoutes.Any(route => route.Day == newDay))
+        {
+            return false;
+        }
+
+        var visitedDays = otherRoutes.Select(route => route.Day).Append(newDay).ToHashSet();
+        var rule = problem.Rules.PickupFrequencyRules
+            .FirstOrDefault(item => item.VisitsPerWeek == address.RequiredVisitsPerWeek);
+
+        return rule?.AllowedPatterns.Any(pattern => visitedDays.All(pattern.Days.Contains)) == true;
     }
 
     private static double GetCurrentTripVolume(ProblemInstance problem, CollectionRoute route)

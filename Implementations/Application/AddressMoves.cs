@@ -10,10 +10,17 @@ public sealed class InsertAddressMove(
     int addressIdToInsert,
     bool startNewTrip = false) : IPlanMove
 {
+    private bool _wasSkipped;
+    private bool _hadPreviousReason;
+    private PlanSkipReason _previousReason;
+
     public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [route];
 
     public void Apply(CollectionPlan plan)
     {
+        _wasSkipped = plan.SkippedAddressIds.Remove(addressId);
+        _hadPreviousReason = plan.SkippedAddressReasons.Remove(addressId, out _previousReason);
+
         // De opgeslagen positie maakt dezelfde insert later exact ongedaan.
         if (startNewTrip)
         {
@@ -21,7 +28,6 @@ public sealed class InsertAddressMove(
         }
 
         route.IntermediateAddressIds.Insert(position + (startNewTrip ? 1 : 0), addressIdToInsert);
-        plan.SkippedAddressIds.Remove(addressId);
     }
 
     public void Undo(CollectionPlan plan)
@@ -33,7 +39,15 @@ public sealed class InsertAddressMove(
             route.IntermediateAddressIds.RemoveAt(position);
         }
 
-        plan.SkippedAddressIds.Add(addressId);
+        if (_wasSkipped)
+        {
+            plan.SkippedAddressIds.Add(addressId);
+        }
+
+        if (_hadPreviousReason)
+        {
+            plan.SkippedAddressReasons[addressId] = _previousReason;
+        }
     }
 }
 
@@ -43,20 +57,80 @@ public sealed class RemoveAddressMove(
     int addressId,
     int addressIdToRestore) : IPlanMove
 {
+    private bool _wasSkipped;
+    private bool _hadPreviousReason;
+    private PlanSkipReason _previousReason;
+
     public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [route];
 
     public void Apply(CollectionPlan plan)
     {
         // De adres-id wordt apart bijgehouden voor de strafkosten en move-generatie.
         route.IntermediateAddressIds.RemoveAt(position);
-        plan.SkippedAddressIds.Add(addressId);
+        _wasSkipped = plan.SkippedAddressIds.Add(addressId);
+        _hadPreviousReason = plan.SkippedAddressReasons.Remove(addressId, out _previousReason);
+        plan.SkippedAddressReasons[addressId] = PlanSkipReason.RemovedBySearch;
     }
 
     public void Undo(CollectionPlan plan)
     {
         // Herstel zowel de stop als de status vóór de verwijdering.
         route.IntermediateAddressIds.Insert(position, addressIdToRestore);
-        plan.SkippedAddressIds.Remove(addressId);
+        if (!_wasSkipped)
+        {
+            plan.SkippedAddressIds.Remove(addressId);
+        }
+
+        plan.SkippedAddressReasons.Remove(addressId);
+        if (_hadPreviousReason)
+        {
+            plan.SkippedAddressReasons[addressId] = _previousReason;
+        }
+    }
+}
+
+public sealed class RemoveAddressVisitsMove(
+    int addressId,
+    IReadOnlyList<(CollectionRoute Route, int Position)> visits) : IPlanMove
+{
+    private bool _addedSkippedId;
+    private bool _hadPreviousReason;
+    private PlanSkipReason _previousReason;
+
+    public IReadOnlyCollection<CollectionRoute> AffectedRoutes => visits
+        .Select(visit => visit.Route)
+        .Distinct()
+        .ToArray();
+
+    public void Apply(CollectionPlan plan)
+    {
+        foreach (var visit in visits.OrderByDescending(visit => visit.Position))
+        {
+            visit.Route.IntermediateAddressIds.RemoveAt(visit.Position);
+        }
+
+        _addedSkippedId = plan.SkippedAddressIds.Add(addressId);
+        _hadPreviousReason = plan.SkippedAddressReasons.Remove(addressId, out _previousReason);
+        plan.SkippedAddressReasons[addressId] = PlanSkipReason.RemovedBySearch;
+    }
+
+    public void Undo(CollectionPlan plan)
+    {
+        foreach (var visit in visits.OrderBy(visit => visit.Position))
+        {
+            visit.Route.IntermediateAddressIds.Insert(visit.Position, addressId);
+        }
+
+        if (_addedSkippedId)
+        {
+            plan.SkippedAddressIds.Remove(addressId);
+        }
+
+        plan.SkippedAddressReasons.Remove(addressId);
+        if (_hadPreviousReason)
+        {
+            plan.SkippedAddressReasons[addressId] = _previousReason;
+        }
     }
 }
 

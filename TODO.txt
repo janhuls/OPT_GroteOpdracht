@@ -4,41 +4,31 @@ TODO - Planner verbeteren
 Prioriteit 1 - geldige routes
 -----------------------------
 
-- Bewaak de dagelijkse werktijd.
-	Voeg een `PlanValidator` toe die per truckdag rij-, service- en storttijd
-	optelt. De limiet is 43.200 seconden (12 uur).
+- We bezoeken maar 1 adres met onze oplossing, dat is niet helemaal goed
 
-- Laat de beginplanner ook de werktijd controleren.
-	De capaciteit wordt nu gecontroleerd, maar rij-, service- en storttijd nog
-	niet. Meld daarnaast hoeveel orders niet ingepland konden worden.
-
-- Beperk of valideer elke move volledig.
-	Inserts en relocaties houden nu rekening met capaciteit. Voorkom daarnaast
-	dubbele bezoeken, ongeldige bezoekdagen en te lange werkdagen.
-
-- Herhaal de checkercontrole.
-	De eerder gemelde donderdagroute had 151.890/100.000 liter en
-	56.429,4/43.200 seconden. Capaciteit is nu afgevangen; controleer met een
-	nieuwe checker-run dat de capaciteitsfout weg is en los de tijdsfout op.
+- Controleer de uitvoer met de officiële checker (handmatig openstaand).
+	De eigen `PlanValidator` vindt geen routefouten op de gegenereerde oplossing.
+	`Checker.jar` start alleen een Swing-GUI en kan vanuit deze terminal niet
+	worden bediend. Open de uitvoer in de checker en bevestig dat ook daar nul
+	capaciteits- en werktijdfouten staan.
 
 Prioriteit 2 - juiste planning en score
 ---------------------------------------
-- Houd bezoekfrequenties geldig.
-	Laat moves voldoen aan `PickupFrequencyRule`: het juiste aantal bezoeken op
-	een toegestaan weekpatroon.
+- Houd bezoekfrequenties geldig (basis uitgevoerd).
+	Insert/relocate volgen toegestane patronen; remove verwijdert de volledige
+	weekset. Verifieer dit nog met tests en de checker.
 
 - Maak move-undo exact.
-	`Implementations/Application/AddressMoves.cs` herstelt
-	`SkippedAddressIds` niet altijd naar de vorige toestand. Test dat `Apply`
-	gevolgd door `Undo` exact hetzelfde plan oplevert.
+	Insert en volledige orderverwijdering herstellen routes en skipdiagnostiek.
+	De tests controleren dat `Apply` + `Undo` de beginsituatie terugzet.
 
 - Vergelijk de score met de checker.
 	Controleer in `Implementations/Application/ObjectiveFunction.cs` rijtijd,
 	servicetijd, 30 minuten storttijd per trip en de strafkosten.
 
-- Voeg tests toe.
-	Test loader, capaciteit, werktijd, bezoekpatronen, move-undo, score,
-	checkerformaat en een volledige run door de checker.
+- Voeg tests toe (gestart).
+	Tests dekken nu trips/capaciteit, overslaan bij daglimiet en move-undo.
+	Voeg nog loader-, frequentie-, score-, export- en checker-tests toe.
 
 - Controleer de negatieve serviceduur.
 	`ProblemDataLoader` zet de `-0,18` minuut van order 8942 stilzwijgend op nul.
@@ -46,9 +36,9 @@ Prioriteit 2 - juiste planning en score
 
 Prioriteit 3 - zoekmethode
 -------------------------
-- Rapporteer het werkelijke aantal iteraties.
-	`MaximumIterations` is een bovengrens. Met de huidige instellingen stopt de
-	solver rond 184.000 pogingen, ook als je 100.000.000 opgeeft.
+- Rapporteer het werkelijke aantal iteraties (uitgevoerd).
+	De console toont werkelijk uitgevoerd / maximaal opgegeven. Afkoeling kan
+	eerder stoppen dan `MaximumIterations`.
 
 - Stem simulated annealing pas af nadat routes geldig zijn.
 	Optimaliseer daarna de parameters en rekentijd.

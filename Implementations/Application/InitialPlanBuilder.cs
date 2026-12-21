@@ -26,28 +26,29 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
 
             if (pattern is null)
             {
-                plan.SkippedAddressIds.Add(address.Id);
+                MarkSkipped(plan, address.Id, PlanSkipReason.NoAllowedPickupPattern);
                 continue;
             }
 
             var assignments = new List<(CollectionDay Day, int TruckId, bool StartNewTrip)>();
             var canScheduleAllVisits = true;
+            var failureReason = PlanSkipReason.ExceedsDailyShift;
 
             foreach (var day in pattern)
             {
-                var truckId = SelectTruck(plan, problem, day, address);
-                if (truckId is null)
+                var truckAssignment = SelectTruck(plan, problem, day, address, out failureReason);
+                if (truckAssignment is null)
                 {
                     canScheduleAllVisits = false;
                     break;
                 }
 
-                assignments.Add((day, truckId.Value.TruckId, truckId.Value.StartNewTrip));
+                assignments.Add((day, truckAssignment.Value.TruckId, truckAssignment.Value.StartNewTrip));
             }
 
             if (!canScheduleAllVisits)
             {
-                plan.SkippedAddressIds.Add(address.Id);
+                MarkSkipped(plan, address.Id, failureReason);
                 continue;
             }
 
@@ -78,12 +79,15 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
         CollectionPlan plan,
         ProblemInstance problem,
         CollectionDay day,
-        Address address)
+        Address address,
+        out PlanSkipReason failureReason)
     {
+        failureReason = PlanSkipReason.ExceedsDailyShift;
         var addressVolume = address.WasteVolumeLitresPerVisit
             * problem.Rules.WasteCompressionRatio;
         if (addressVolume > problem.Rules.TruckCapacityLitresAfterCompaction)
         {
+            failureReason = PlanSkipReason.ExceedsTruckCapacity;
             return null;
         }
 
@@ -136,5 +140,11 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
         }
 
         return volume;
+    }
+
+    private static void MarkSkipped(CollectionPlan plan, int addressId, PlanSkipReason reason)
+    {
+        plan.SkippedAddressIds.Add(addressId);
+        plan.SkippedAddressReasons[addressId] = reason;
     }
 }
