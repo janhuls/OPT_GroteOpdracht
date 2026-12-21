@@ -4,7 +4,26 @@ TODO - Planner verbeteren
 Prioriteit 1 - geldige routes
 -----------------------------
 
-- We bezoeken maar 1 adres met onze oplossing, dat is niet helemaal goed
+- Voorkom dat de zoekmethode bijna alle orders verwijdert.
+	De startplanner bedient ongeveer 95 orders, maar na 10.000 iteraties blijft
+	er 1 over. De huidige moves kunnen routes niet binnen dezelfde truckdag
+	herordenen; voeg bijvoorbeeld swap- of 2-opt-moves toe zodat reistijd omlaag
+	kan zonder orders weg te laten.
+
+- Maak de berekende routekosten gelijk aan de checkeruitvoer.
+	`RouteTimeCalculator` slaat de eindstort over als het laatste order MatrixID
+	287 heeft. Bepaal de eindstort aan de hand van de expliciete stop-ID `0`, niet
+	alleen aan de fysieke MatrixID van het laatste adres.
+
+- Verwijder lege trip-/stortmarkeringen na moves.
+	`RemoveAddressVisitsMove` laat `0`-stops achter wanneer een trip leeg raakt.
+	De doelfunctie telt die storttijd mee, maar `CheckerSolutionWriter` exporteert
+	routes zonder orders niet. Normaliseer routes na een move en gebruik dezelfde
+	route-inhoud voor score, validatie en export.
+
+- Maak de herhaalbare random seed instelbaar.
+	`Program.cs` gebruikt altijd seed `42`, waardoor dezelfde instellingen steeds
+	dezelfde oplossing geven. Sta een seed als argument of instelling toe.
 
 - Controleer de uitvoer met de officiële checker (handmatig openstaand).
 	De eigen `PlanValidator` vindt geen routefouten op de gegenereerde oplossing.
