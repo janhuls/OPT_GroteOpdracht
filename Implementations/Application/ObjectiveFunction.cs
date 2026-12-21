@@ -12,38 +12,8 @@ public sealed class ObjectiveFunction : IObjectiveFunction
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(plan);
 
-        var operatingTime = 0d;
-
-        foreach (var route in plan.Routes)
-        {
-            // Een route start bij het depot; iedere volgende afstand gebruikt de echte rijrichting.
-            var previousNode = problem.Rules.DepotNodeId;
-
-            foreach (var addressId in route.IntermediateAddressIds)
-            {
-                var nodeId = addressId == 0
-                    ? problem.Rules.DepotNodeId
-                    : problem.AddressesById[addressId].MatrixNodeId;
-                operatingTime += problem.Distances.GetDistanceMinutes(previousNode, nodeId);
-
-                if (addressId == 0)
-                {
-                    // Het depot kan ook midden in de stoplijst staan wanneer de truck tussendoor lost.
-                    operatingTime += problem.Rules.DumpDuration.TotalMinutes;
-                }
-                else
-                {
-                    operatingTime += problem.AddressesById[addressId].ServiceDuration.TotalMinutes;
-                }
-
-                previousNode = nodeId;
-            }
-
-            operatingTime += problem.Distances.GetDistanceMinutes(
-                previousNode,
-                problem.Rules.DepotNodeId);
-            operatingTime += problem.Rules.DumpDuration.TotalMinutes;
-        }
+        var operatingTime = plan.Routes.Sum(route =>
+            RouteTimeCalculator.GetDurationMinutes(problem, route));
 
         var serviceByAddress = new Dictionary<int, (int Visits, int DayMask)>();
         foreach (var route in plan.Routes)

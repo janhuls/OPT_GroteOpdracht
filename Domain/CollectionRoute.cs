@@ -1,6 +1,6 @@
 namespace OPT_GroteOpdracht.Domain;
 
-/// <summary>De stops van één vuilnisauto op één dag; de route begint en eindigt bij het depot.</summary>
+/// <summary>Order-ID's van één truckdag; ID 0 markeert een tussentijdse stortstop.</summary>
 public sealed record CollectionRoute(
     CollectionDay Day,
     int TruckId,

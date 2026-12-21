@@ -1,0 +1,73 @@
+Hoe het programma van input naar output gaat
+============================================
+
+Dit is de volgorde die het programma volgt als je het start.
+
+1. Program.cs leest de instellingen
+   Je kunt optioneel een naam voor het uitvoerbestand en het maximumaantal iteraties meegeven.
+   Zonder extra instellingen gebruikt het programma Oplossingen/oplossing.txt en maximaal
+   10.000 iteraties.
+
+2. Program.cs zoekt de map Data
+   Het programma zoekt vanaf de huidige map en de map waar de applicatie draait naar een
+   Data-map met Orderbestand.txt en AfstandenMatrix.txt. Als die bestanden niet gevonden
+   worden, stopt het programma met een foutmelding.
+
+3. ProblemDataLoader leest de invoerbestanden
+   In Implementations/Infrastructure/ProblemDataLoader.cs worden de orders en de
+   afstandenmatrix regel voor regel ingelezen. De loader controleert onder andere of de
+   velden bruikbaar zijn, of Order-ID's niet dubbel voorkomen en of de matrix alle
+   verwachte richtingen bevat. De reistijden uit de matrix worden van seconden naar
+   minuten omgerekend. De afstand van A naar B wordt apart bewaard van B naar A, omdat de
+   matrix niet symmetrisch hoeft te zijn.
+
+4. De loader maakt de probleemgegevens
+   De ingelezen adressen en afstanden worden samen met de opdrachtregels in een
+   ProblemInstance gestopt. Daar staan bijvoorbeeld de depotlocatie, truckcapaciteit,
+   storttijd, werkdagen en toegestane bezoekpatronen in.
+
+5. Program.cs maakt de onderdelen van de solver aan
+   Er worden een InitialPlanBuilder, RandomPlanMoveFactory, ObjectiveFunction en
+   SimulatedAnnealingSolver aangemaakt. De instellingen voor de starttemperatuur,
+   afkoeling en iteratielimiet worden in SimulatedAnnealingOptions gezet.
+
+6. InitialPlanBuilder maakt een eerste weekplan
+   In Implementations/Application/InitialPlanBuilder.cs krijgt ieder adres een toegestaan
+   bezoekpatroon. De bezoeken worden over truckroutes verdeeld. Als een bezoek niet in de
+   huidige trip past, kan de planner een stortstop toevoegen. Adressen die niet ingepland
+   kunnen worden, komen in de lijst met overgeslagen adressen.
+
+7. SimulatedAnnealingSolver verbetert het plan
+   De solver in Implementations/Application/SimulatedAnnealingSolver.cs vraagt de
+   RandomPlanMoveFactory om een kleine wijziging, bijvoorbeeld een bezoek invoegen,
+   verwijderen of verplaatsen. De wijziging wordt tijdelijk op het huidige plan toegepast.
+
+8. ObjectiveFunction berekent de kosten
+   In Implementations/Application/ObjectiveFunction.cs worden per route de reistijd,
+   bezoektijd en storttijd opgeteld. Ook wordt gecontroleerd of adressen op het juiste
+   aantal en volgens een toegestaan weekpatroon zijn bezocht. Een fout bezoekpatroon
+   levert strafkosten op.
+
+9. De solver beslist of de wijziging blijft
+   Een verbetering wordt altijd geaccepteerd. Een verslechtering kan ook geaccepteerd
+   worden, met een kans die afhangt van de temperatuur. Daardoor kan de zoekmethode soms
+   uit een lokaal optimum komen. Na een aantal iteraties wordt de temperatuur verlaagd.
+   De solver bewaart ondertussen een aparte kopie van het beste plan dat hij gevonden heeft.
+
+10. Program.cs berekent de eindscore en maakt de uitvoermap aan
+    Nadat de zoekrun klaar is, wordt het beste plan nog een keer gescoord. De applicatie
+    maakt de map voor het uitvoerbestand aan als die nog niet bestaat.
+
+11. CheckerSolutionWriter schrijft de oplossing
+    In Implementations/Infrastructure/CheckerSolutionWriter.cs wordt elke route naar het
+    checkerformaat geschreven. Iedere regel bevat trucknummer, dagnummer, volgnummer en
+    Order-ID. Order-ID 0 betekent een stortstop. De route krijgt ook een eindstort als die
+    nog niet expliciet in de route stond.
+
+12. Program.cs toont een korte samenvatting
+    In de console verschijnen het aantal ingelezen orders, het aantal routes, het aantal
+    niet bezochte orders, de totale kosten en het pad van het checkerbestand.
+
+Kort samengevat:
+Bestanden in Data -> ProblemInstance -> beginplan -> simulated annealing -> beste plan ->
+checkerbestand en samenvatting in de console.

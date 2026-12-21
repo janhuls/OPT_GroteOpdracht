@@ -3,31 +3,23 @@ TODO - Planner verbeteren
 
 Prioriteit 1 - geldige routes
 -----------------------------
-- Voorkom overvolle routes.
-    In `Implementations/Application/InitialPlanBuilder.cs` kiest `SelectTruck`
-    truck 1 als beide trucks vol zijn. Voeg de order dan niet alsnog toe.
-
-- Modelleer meerdere trips.
-	Gebruik stortstop `0` als grens tussen trips en reset daar de capaciteit.
-	Schrijf tussenstorten en precies een eindstort in
-	`Implementations/Infrastructure/CheckerSolutionWriter.cs`.
 
 - Bewaak de dagelijkse werktijd.
 	Voeg een `PlanValidator` toe die per truckdag rij-, service- en storttijd
 	optelt. De limiet is 43.200 seconden (12 uur).
 
-- Laat de beginplanner capaciteit en tijd controleren.
-	Verdeel orders over beide trucks en trips. Meld orders waarvoor geen geldige
-	plek gevonden wordt.
+- Laat de beginplanner ook de werktijd controleren.
+	De capaciteit wordt nu gecontroleerd, maar rij-, service- en storttijd nog
+	niet. Meld daarnaast hoeveel orders niet ingepland konden worden.
 
-- Beperk of valideer elke move.
-	`Implementations/Application/RandomPlanMoveFactory.cs` kiest nu willekeurige
-	orders en routes. Voorkom dubbele bezoeken, ongeldige dagen, overbelasting
-	en te lange werkdagen. Draai ongeldige moves terug.
+- Beperk of valideer elke move volledig.
+	Inserts en relocaties houden nu rekening met capaciteit. Voorkom daarnaast
+	dubbele bezoeken, ongeldige bezoekdagen en te lange werkdagen.
 
 - Herhaal de checkercontrole.
-	De gemelde donderdagroute heeft 151.890/100.000 liter en
-	56.429,4/43.200 seconden. Werk door tot beide fouten verdwenen zijn.
+	De eerder gemelde donderdagroute had 151.890/100.000 liter en
+	56.429,4/43.200 seconden. Capaciteit is nu afgevangen; controleer met een
+	nieuwe checker-run dat de capaciteitsfout weg is en los de tijdsfout op.
 
 Prioriteit 2 - juiste planning en score
 ---------------------------------------
@@ -60,3 +52,20 @@ Prioriteit 3 - zoekmethode
 
 - Stem simulated annealing pas af nadat routes geldig zijn.
 	Optimaliseer daarna de parameters en rekentijd.
+
+Prioriteit 4 - snelheid per iteratie
+------------------------------------
+- Meet een baseline en vergelijk iteraties per seconde na elke optimalisatie.
+	Gebruik dezelfde data, random seed en iteratie-instelling; noteer de totale
+	looptijd en houd rekening met de vaste laadtijd van de afstandsmatrix.
+
+- Profileer de resterende hot path in `RandomPlanMoveFactory` en `Evaluate`.
+	Zoek naar LINQ-allocaties en herhaalde route-/adres-scans die nog per candidate
+	worden uitgevoerd.
+
+- Onderzoek incrementele scoreberekening per move.
+	Bereken alleen de gewijzigde route en bezoekstatus, maar behoud een volledige
+	scoreberekening als controle en vergelijk beide scores in tests.
+
+- Valideer iedere performancewijziging met de checker.
+	Controleer dat score, capaciteit, werktijd en bezoekpatronen niet veranderen.

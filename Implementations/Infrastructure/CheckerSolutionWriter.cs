@@ -15,6 +15,7 @@ public sealed class CheckerSolutionWriter
         var lines = new List<string>();
 
         foreach (var route in plan.Routes
+                     .Where(route => route.IntermediateAddressIds.Any(addressId => addressId != 0))
                      .OrderBy(route => route.TruckId)
                      .ThenBy(route => (int)route.Day))
         {
@@ -32,8 +33,11 @@ public sealed class CheckerSolutionWriter
                 sequence++;
             }
 
-            // Iedere route eindigt bij de stort; nummer 0 is het depotnummer.
-            lines.Add($"{route.TruckId + 1};{(int)route.Day + 1};{sequence};0");
+            if (route.IntermediateAddressIds[^1] != 0)
+            {
+                // Iedere route eindigt bij de stort; vermijd een dubbele stortstop.
+                lines.Add($"{route.TruckId + 1};{(int)route.Day + 1};{sequence};0");
+            }
         }
 
         File.WriteAllLines(outputPath, lines, new UTF8Encoding(false));

@@ -7,19 +7,32 @@ public sealed class InsertAddressMove(
     CollectionRoute route,
     int position,
     int addressId,
-    int addressIdToInsert) : IPlanMove
+    int addressIdToInsert,
+    bool startNewTrip = false) : IPlanMove
 {
+    public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [route];
+
     public void Apply(CollectionPlan plan)
     {
         // De opgeslagen positie maakt dezelfde insert later exact ongedaan.
-        route.IntermediateAddressIds.Insert(position, addressIdToInsert);
+        if (startNewTrip)
+        {
+            route.IntermediateAddressIds.Insert(position, 0);
+        }
+
+        route.IntermediateAddressIds.Insert(position + (startNewTrip ? 1 : 0), addressIdToInsert);
         plan.SkippedAddressIds.Remove(addressId);
     }
 
     public void Undo(CollectionPlan plan)
     {
         // Verwijder op de originele positie en herstel de skipped-set.
-        route.IntermediateAddressIds.RemoveAt(position);
+        route.IntermediateAddressIds.RemoveAt(position + (startNewTrip ? 1 : 0));
+        if (startNewTrip)
+        {
+            route.IntermediateAddressIds.RemoveAt(position);
+        }
+
         plan.SkippedAddressIds.Add(addressId);
     }
 }
@@ -30,6 +43,8 @@ public sealed class RemoveAddressMove(
     int addressId,
     int addressIdToRestore) : IPlanMove
 {
+    public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [route];
+
     public void Apply(CollectionPlan plan)
     {
         // De adres-id wordt apart bijgehouden voor de strafkosten en move-generatie.
@@ -50,9 +65,15 @@ public sealed class RelocateAddressMove(
     int sourcePosition,
     CollectionRoute targetRoute,
     int targetPosition,
-    int addressId) : IPlanMove
+    int addressId,
+    bool startNewTrip = false) : IPlanMove
 {
     private int _adjustedTargetPosition = targetPosition;
+
+    public IReadOnlyCollection<CollectionRoute> AffectedRoutes =>
+        ReferenceEquals(sourceRoute, targetRoute)
+            ? [sourceRoute]
+            : [sourceRoute, targetRoute];
 
     public void Apply(CollectionPlan plan)
     {
@@ -64,17 +85,32 @@ public sealed class RelocateAddressMove(
             _adjustedTargetPosition--;
         }
 
-        targetRoute.IntermediateAddressIds.Insert(_adjustedTargetPosition, addressId);
+        if (startNewTrip)
+        {
+            targetRoute.IntermediateAddressIds.Insert(_adjustedTargetPosition, 0);
+        }
+
+        targetRoute.IntermediateAddressIds.Insert(
+            _adjustedTargetPosition + (startNewTrip ? 1 : 0),
+            addressId);
     }
 
     public void Undo(CollectionPlan plan)
     {
-        targetRoute.IntermediateAddressIds.RemoveAt(_adjustedTargetPosition);
+        targetRoute.IntermediateAddressIds.RemoveAt(
+            _adjustedTargetPosition + (startNewTrip ? 1 : 0));
+        if (startNewTrip)
+        {
+            targetRoute.IntermediateAddressIds.RemoveAt(_adjustedTargetPosition);
+        }
+
         sourceRoute.IntermediateAddressIds.Insert(sourcePosition, addressId);
     }
 }
 public sealed class NoOpMove : IPlanMove
 {
+    public IReadOnlyCollection<CollectionRoute> AffectedRoutes => [];
+
     public void Apply(CollectionPlan plan) { }
     public void Undo(CollectionPlan plan) { }
 }

@@ -30,10 +30,29 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
                 continue;
             }
 
+            var assignments = new List<(CollectionDay Day, int TruckId, bool StartNewTrip)>();
+            var canScheduleAllVisits = true;
+
             foreach (var day in pattern)
             {
-                // Elk bezoek komt op een aparte dag uit het toegestane weekpatroon.
                 var truckId = SelectTruck(plan, problem, day, address);
+                if (truckId is null)
+                {
+                    canScheduleAllVisits = false;
+                    break;
+                }
+
+                assignments.Add((day, truckId.Value.TruckId, truckId.Value.StartNewTrip));
+            }
+
+            if (!canScheduleAllVisits)
+            {
+                plan.SkippedAddressIds.Add(address.Id);
+                continue;
+            }
+
+            foreach (var (day, truckId, startNewTrip) in assignments)
+            {
                 var route = plan.Routes.FirstOrDefault(item =>
                     item.Day == day && item.TruckId == truckId);
 
@@ -43,6 +62,11 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
                     plan.Routes.Add(route);
                 }
 
+                if (startNewTrip)
+                {
+                    route.IntermediateAddressIds.Add(0);
+                }
+
                 route.IntermediateAddressIds.Add(address.Id);
             }
         }
@@ -50,34 +74,67 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
         return plan;
     }
 
-    private static int SelectTruck(
+    private static (int TruckId, bool StartNewTrip)? SelectTruck(
         CollectionPlan plan,
         ProblemInstance problem,
         CollectionDay day,
         Address address)
     {
+        var addressVolume = address.WasteVolumeLitresPerVisit
+            * problem.Rules.WasteCompressionRatio;
+        if (addressVolume > problem.Rules.TruckCapacityLitresAfterCompaction)
+        {
+            return null;
+        }
+
+        (int TruckId, bool StartNewTrip, double Duration)? bestOption = null;
+
         for (var truckId = 0; truckId < problem.Rules.TruckCount; truckId++)
         {
             var route = plan.Routes.FirstOrDefault(item =>
                 item.Day == day && item.TruckId == truckId);
 
-            if (route is null)
+            var volume = route is null ? 0 : GetCurrentTripVolume(problem, route);
+            var startNewTrip = volume + addressVolume > problem.Rules.TruckCapacityLitresAfterCompaction;
+
+            var candidateStops = route is null
+                ? new List<int>()
+                : new List<int>(route.IntermediateAddressIds);
+            if (startNewTrip)
             {
-                return truckId;
+                candidateStops.Add(0);
             }
 
-            // De capaciteit geldt voor gecomprimeerd afval; de compressiefactor wordt per bezoek toegepast.
-            var volume = route.IntermediateAddressIds.Sum(addressId =>
-                problem.AddressesById[addressId].WasteVolumeLitresPerVisit
-                * problem.Rules.WasteCompressionRatio);
-
-            if (volume + address.WasteVolumeLitresPerVisit * problem.Rules.WasteCompressionRatio
-                <= problem.Rules.TruckCapacityLitresAfterCompaction)
+            candidateStops.Add(address.Id);
+            var candidateRoute = new CollectionRoute(day, truckId, candidateStops);
+            var duration = RouteTimeCalculator.GetDurationMinutes(problem, candidateRoute);
+            if (duration <= RouteTimeCalculator.GetMaximumShiftMinutes(problem)
+                && (bestOption is null || duration < bestOption.Value.Duration))
             {
-                return truckId;
+                bestOption = (truckId, startNewTrip, duration);
             }
         }
 
-        return 0;
+        return bestOption is null
+            ? null
+            : (bestOption.Value.TruckId, bestOption.Value.StartNewTrip);
+    }
+
+    private static double GetCurrentTripVolume(ProblemInstance problem, CollectionRoute route)
+    {
+        var volume = 0d;
+        for (var index = route.IntermediateAddressIds.Count - 1; index >= 0; index--)
+        {
+            var addressId = route.IntermediateAddressIds[index];
+            if (addressId == 0)
+            {
+                break;
+            }
+
+            volume += problem.AddressesById[addressId].WasteVolumeLitresPerVisit
+                * problem.Rules.WasteCompressionRatio;
+        }
+
+        return volume;
     }
 }

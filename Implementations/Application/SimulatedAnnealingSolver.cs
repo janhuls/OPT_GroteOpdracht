@@ -44,6 +44,19 @@ public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
             var move = _moveFactory.CreateRandomMove(problem, currentPlan, random);
             move.Apply(currentPlan);
 
+            if (move.AffectedRoutes.Any(route => !RouteTimeCalculator.IsWithinShift(problem, route)))
+            {
+                move.Undo(currentPlan);
+                iterationsAtTemperature++;
+                if (iterationsAtTemperature >= options.IterationsPerTemperature)
+                {
+                    temperature *= options.CoolingRate;
+                    iterationsAtTemperature = 0;
+                }
+
+                continue;
+            }
+
             var candidateScore = _objectiveFunction.Evaluate(problem, currentPlan);
             var costDifference = candidateScore.TotalCostMinutes - currentScore.TotalCostMinutes;
             // Verbeteringen accepteren we altijd; een slechtere candidate krijgt kans exp(-delta / T).
