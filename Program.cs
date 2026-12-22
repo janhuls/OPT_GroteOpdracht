@@ -13,7 +13,7 @@ if (args.Length > 7)
 var outputPath = args.Length > 0
 	? Path.GetFullPath(args[0])
 	: Path.Combine(Directory.GetCurrentDirectory(), "Oplossingen/oplossing.txt");
-var maximumIterations = 100_000;
+var maximumIterations = 200_000_000;
 int? randomSeed = null;
 
 if (args.Length > 1
@@ -32,10 +32,13 @@ if (args.Length > 2)
 	randomSeed = parsedSeed;
 }
 
-var initialTemperature = ParseDoubleArgument(args, 3, 300, "starttemperatuur");
-var minimumTemperature = ParseDoubleArgument(args, 4, 0.01, "minimumtemperatuur");
-var coolingRate = ParseDoubleArgument(args, 5, 0.999, "afkoelsnelheid");
-var iterationsPerTemperature = ParseIntArgument(args, 6, 100, "iteraties per temperatuur");
+var initialTemperature = ParseDoubleArgument(args, 3, 1, "starttemperatuur");
+var minimumTemperature = ParseDoubleArgument(args, 4, 0.02, "minimumtemperatuur");
+var coolingRate = ParseDoubleArgument(args, 5, 0.99, "afkoelsnelheid");
+// Standaard duurt het afkoelen precies de hele run: meer iteraties betekent dus langzamer afkoelen.
+var coolingSteps = Math.Log(minimumTemperature / initialTemperature) / Math.Log(coolingRate);
+var iterationsPerTemperature = ParseIntArgument(
+	args, 6, Math.Max(1, (int)(maximumIterations / coolingSteps)), "iteraties per temperatuur");
 
 var dataDirectory = FindDataDirectory();
 var problem = new ProblemDataLoader().Load(
@@ -43,10 +46,7 @@ var problem = new ProblemDataLoader().Load(
 	Path.Combine(dataDirectory, "AfstandenMatrix.txt"));
 
 var objective = new ObjectiveFunction();
-var solver = new SimulatedAnnealingSolver(
-	new InitialPlanBuilder(),
-	new RandomPlanMoveFactory(),
-	objective);
+var solver = new SimulatedAnnealingSolver(new InitialPlanBuilder());
 var options = new SimulatedAnnealingOptions(
 	InitialTemperature: initialTemperature,
 	MinimumTemperature: minimumTemperature,
@@ -55,20 +55,12 @@ var options = new SimulatedAnnealingOptions(
 	MaximumIterations: maximumIterations,
 	RandomSeed: randomSeed);
 
+var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 var plan = solver.Solve(problem, options);
-var repairedMissedOrders = new MissedOrderPlanImprover()
-	.InsertProfitableMissedOrders(problem, plan);
+stopwatch.Stop();
+new MissedOrderPlanImprover().InsertProfitableMissedOrders(problem, plan);
 var score = objective.Evaluate(problem, plan);
-var allSkippedPenalty = problem.AddressesById.Values.Sum(address =>
-	problem.Rules.IncorrectServicePenaltyMultiplier
-	* address.RequiredVisitsPerWeek
-	* address.ServiceDuration.TotalMinutes);
 var validationErrors = new PlanValidator().Validate(problem, plan);
-var longestTruckDayMinutes = plan.Routes
-	.Select(route => RouteTimeCalculator.GetDurationMinutes(problem, route))
-	.DefaultIfEmpty(0)
-	.Max();
-var maximumTruckDayMinutes = RouteTimeCalculator.GetMaximumShiftMinutes(problem);
 var servedAddressIds = plan.Routes
 	.SelectMany(route => route.IntermediateAddressIds)
 	.Where(addressId => addressId != 0)
@@ -84,7 +76,8 @@ if (!string.IsNullOrEmpty(outputDirectory))
 new CheckerSolutionWriter().Write(problem, plan, outputPath);
 
 
-Console.WriteLine($"Iteraties uitgevoerd: {solver.LastIterationCount} / {maximumIterations}");
+Console.WriteLine(
+	$"Iteraties uitgevoerd: {solver.LastIterationCount} / {maximumIterations} in {stopwatch.Elapsed.TotalSeconds:F1} s (inclusief beginplan)");
 Console.WriteLine(
 	$"Annealing: T0={initialTemperature:G}, Tmin={minimumTemperature:G}, koeling={coolingRate:G}, iteraties/temperatuur={iterationsPerTemperature}");
 Console.WriteLine($"Routes: {plan.Routes.Count}; niet bezochte orders: {unservedOrderCount}");
@@ -99,6 +92,12 @@ foreach (var (reason, count) in plan.SkippedAddressReasons.Values
 Console.WriteLine($"Totale kosten: {score.TotalCostMinutes:F2} minuten");
 Console.WriteLine($"Strafkosten: {score.MissedServicePenaltyMinutes:F2} minuten");
 Console.WriteLine($"Checkerbestand: {outputPath}");
+foreach (var error in validationErrors)
+{
+	Console.WriteLine($"ONGELDIG: {error}");
+}
+
+return validationErrors.Count == 0 ? 0 : 1;
 
 static string FindDataDirectory()
 {

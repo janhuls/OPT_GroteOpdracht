@@ -44,10 +44,4 @@ internal static class RouteTimeCalculator
 
     public static double GetMaximumShiftMinutes(ProblemInstance problem) =>
         (problem.Rules.ShiftEnd.ToTimeSpan() - problem.Rules.ShiftStart.ToTimeSpan()).TotalMinutes;
-
-    public static bool IsWithinShift(ProblemInstance problem, CollectionRoute route)
-        => GetDurationMinutes(problem, route) <= GetMaximumShiftMinutes(problem);
-
-    public static bool IsWithinShift(ProblemInstance problem, IReadOnlyList<int> stops)
-        => GetDurationMinutesForStops(problem, stops) <= GetMaximumShiftMinutes(problem);
 }

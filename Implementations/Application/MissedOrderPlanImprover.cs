@@ -50,7 +50,6 @@ public sealed class MissedOrderPlanImprover
                 route.IntermediateAddressIds.AddRange(placement.Stops);
             }
 
-            plan.SkippedAddressIds.Remove(address.Id);
             plan.SkippedAddressReasons.Remove(address.Id);
             insertedCount++;
         }
@@ -214,14 +213,6 @@ public sealed class MissedOrderPlanImprover
         return problem.Rules.IncorrectServicePenaltyMultiplier
             * address.RequiredVisitsPerWeek
             * address.ServiceDuration.TotalMinutes;
-    }
-
-    private static HashSet<int> GetVisitedIds(CollectionPlan plan)
-    {
-        return plan.Routes
-            .SelectMany(route => route.IntermediateAddressIds)
-            .Where(addressId => addressId != 0)
-            .ToHashSet();
     }
 
     private static bool IsCorrectlyServed(

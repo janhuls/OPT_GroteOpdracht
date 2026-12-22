@@ -3,96 +3,57 @@ using OPT_GroteOpdracht.Domain;
 
 namespace OPT_GroteOpdracht.Implementations.Application;
 
-/// <summary>Voert simulated annealing uit met de opgegeven beginoplossing, moves en doelfunctie.</summary>
-public sealed class SimulatedAnnealingSolver : ISimulatedAnnealingSolver
+/// <summary>Simulated annealing; de buurbewegingen zelf staan in <see cref="LocalSearchState"/>.</summary>
+public sealed class SimulatedAnnealingSolver(IInitialPlanBuilder initialPlanBuilder) : ISimulatedAnnealingSolver
 {
-    private readonly IInitialPlanBuilder _initialPlanBuilder;
-    private readonly IPlanMoveFactory _moveFactory;
-    private readonly IObjectiveFunction _objectiveFunction;
-
     public int LastIterationCount { get; private set; }
 
-    public SimulatedAnnealingSolver(
-        IInitialPlanBuilder initialPlanBuilder,
-        IPlanMoveFactory moveFactory,
-        IObjectiveFunction objectiveFunction)
-    {
-        _initialPlanBuilder = initialPlanBuilder;
-        _moveFactory = moveFactory;
-        _objectiveFunction = objectiveFunction;
-    }
-
-    /// <summary>Zoekt naar een goedkoop plan en retourneert het beste gevonden plan.</summary>
+    /// <summary>Zoekt naar een goedkoop plan en retourneert het beste geldige plan van de hele run.</summary>
     public CollectionPlan Solve(
         ProblemInstance problem,
         SimulatedAnnealingOptions options)
     {
         ValidateOptions(options);
-        LastIterationCount = 0;
 
         // Met een seed is dezelfde run opnieuw uit te voeren; zonder seed varieert de random search.
         var random = options.RandomSeed is int seed ? new Random(seed) : new Random();
-        var currentPlan = _initialPlanBuilder.Build(problem);
-        var currentScore = _objectiveFunction.Evaluate(problem, currentPlan);
-        // Current mag tijdelijk slechter worden, maar best blijft de beste oplossing van de hele run.
-        //var bestPlan = currentPlan.DeepCopy(); beste plan weggehaald, we pakken gwn de curren aan het einde 
-        //var bestCost = currentScore.TotalCostMinutes;
-        var temperature = options.InitialTemperature;
-        var iterationsAtTemperature = 0;
-
-        for (var iteration = 0;
-             iteration < options.MaximumIterations && temperature > options.MinimumTemperature;
-             iteration++)
+        var search = new LocalSearchState(problem, initialPlanBuilder.Build(problem), random)
         {
-            LastIterationCount = iteration + 1;
-            var move = _moveFactory.CreateRandomMove(problem, currentPlan, random);
-            move.Apply(currentPlan);
+            Temperature = options.InitialTemperature
+        };
+        var iterationsAtTemperature = 0;
+        var iteration = 0;
 
-            if (move.AffectedRoutes.Any(route => !RouteTimeCalculator.IsWithinShift(problem, route)))
+        for (; iteration < options.MaximumIterations && search.Temperature > options.MinimumTemperature; iteration++)
+        {
+            var choice = random.Next(100);
+            if (choice < AddChance)
             {
-                move.Undo(currentPlan);
-                iterationsAtTemperature++;
-                if (iterationsAtTemperature >= options.IterationsPerTemperature)
-                {
-                    temperature *= options.CoolingRate;
-                    iterationsAtTemperature = 0;
-                }
-
-                continue;
+                search.TryAdd();
             }
-
-            var candidateScore = _objectiveFunction.Evaluate(problem, currentPlan);
-            var costDifference = candidateScore.TotalCostMinutes - currentScore.TotalCostMinutes;
-            // Verbeteringen accepteren we altijd; een slechtere candidate krijgt kans exp(-delta / T).
-            var acceptCandidate = costDifference <= 0
-                || random.NextDouble() < Math.Exp(-costDifference / temperature);
-
-            if (acceptCandidate)
+            else if (choice < AddChance + RemoveChance)
             {
-                currentScore = candidateScore;
-
-                //if (currentScore.TotalCostMinutes < bestCost)
-                //{
-                //    bestCost = currentScore.TotalCostMinutes;
-                //    bestPlan = currentPlan.DeepCopy();
-                //}
+                search.TryRemove();
             }
             else
             {
-                move.Undo(currentPlan);
+                search.TryShift();
             }
 
-            iterationsAtTemperature++;
-            if (iterationsAtTemperature >= options.IterationsPerTemperature)
+            if (++iterationsAtTemperature >= options.IterationsPerTemperature)
             {
                 // Cooling: na een vast aantal pogingen daalt de kans om slechtere plannen te accepteren.
-                temperature *= options.CoolingRate;
+                search.Temperature *= options.CoolingRate;
                 iterationsAtTemperature = 0;
             }
         }
-        
-        return currentPlan;
+
+        LastIterationCount = iteration;
+        return search.BestPlan();
     }
+
+    private const int AddChance = 10;
+    private const int RemoveChance = 5;
 
     private static void ValidateOptions(SimulatedAnnealingOptions options)
     {

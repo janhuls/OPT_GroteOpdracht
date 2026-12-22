@@ -189,7 +189,6 @@ public sealed class InitialPlanBuilder : IInitialPlanBuilder
 
     private static void MarkSkipped(CollectionPlan plan, int addressId, PlanSkipReason reason)
     {
-        plan.SkippedAddressIds.Add(addressId);
         plan.SkippedAddressReasons[addressId] = reason;
     }
 }

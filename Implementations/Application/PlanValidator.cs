@@ -68,7 +68,28 @@ public sealed class PlanValidator
             }
         }
 
+        CheckVisitPatterns(problem, plan, errors);
         return errors;
+    }
+
+    // De checker keurt een order af die wel, maar niet volgens een toegestaan patroon wordt bezocht.
+    private static void CheckVisitPatterns(ProblemInstance problem, CollectionPlan plan, ICollection<string> errors)
+    {
+        var daysByAddress = plan.Routes
+            .SelectMany(route => route.IntermediateAddressIds.Select(addressId => (addressId, route.Day)))
+            .Where(visit => problem.AddressesById.ContainsKey(visit.addressId))
+            .ToLookup(visit => visit.addressId, visit => visit.Day);
+
+        foreach (var visits in daysByAddress)
+        {
+            var frequency = problem.AddressesById[visits.Key].RequiredVisitsPerWeek;
+            var rule = problem.Rules.PickupFrequencyRules.FirstOrDefault(item => item.VisitsPerWeek == frequency);
+            if (visits.Count() != frequency
+                || rule?.AllowedPatterns.Any(pattern => pattern.Days.SetEquals(visits)) != true)
+            {
+                errors.Add($"Order {visits.Key} ({frequency}x per week) is ingepland op: {string.Join(", ", visits)}.");
+            }
+        }
     }
 
     private static void CheckTripCapacity(

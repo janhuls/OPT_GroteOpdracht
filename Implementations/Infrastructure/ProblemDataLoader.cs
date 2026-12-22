@@ -77,7 +77,8 @@ public sealed class ProblemDataLoader : IProblemDataLoader
                 MatrixNodeId: matrixNodeId,
                 RequiredVisitsPerWeek: frequency,
                 WasteVolumeLitresPerVisit: containerCount * litresPerContainer,
-                ServiceDuration: TimeSpan.FromMinutes(Math.Max(0, serviceMinutes)));
+                // Order 8942 heeft -0,18 minuut; de checker rekent daar ook mee.
+                ServiceDuration: TimeSpan.FromMinutes(serviceMinutes));
 
             if (!addresses.TryAdd(orderId, address))
             {

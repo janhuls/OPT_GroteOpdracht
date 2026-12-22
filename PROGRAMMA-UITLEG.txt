@@ -4,9 +4,10 @@ Hoe het programma van input naar output gaat
 Dit is de volgorde die het programma volgt als je het start.
 
 1. Program.cs leest de instellingen
-   Je kunt optioneel een naam voor het uitvoerbestand en het maximumaantal iteraties meegeven.
-   Zonder extra instellingen gebruikt het programma Oplossingen/oplossing.txt en maximaal
-   10.000 iteraties.
+   Volgorde: [uitvoerbestand] [maximale-iteraties] [seed] [starttemp] [mintemp]
+   [coolingrate] [iteraties-per-temp]. Zonder instellingen: Oplossingen/oplossing.txt,
+   200 miljoen iteraties, temperatuur van 1 naar 0,02 met factor 0,99. Het aantal iteraties
+   per temperatuur wordt zo gekozen dat het afkoelen precies de hele run duurt.
 
 2. Program.cs zoekt de map Data
    Het programma zoekt vanaf de huidige map en de map waar de applicatie draait naar een
@@ -27,9 +28,9 @@ Dit is de volgorde die het programma volgt als je het start.
    storttijd, werkdagen en toegestane bezoekpatronen in.
 
 5. Program.cs maakt de onderdelen van de solver aan
-   Er worden een InitialPlanBuilder, RandomPlanMoveFactory, ObjectiveFunction en
-   SimulatedAnnealingSolver aangemaakt. De instellingen voor de starttemperatuur,
-   afkoeling en iteratielimiet worden in SimulatedAnnealingOptions gezet.
+   Er worden een InitialPlanBuilder, ObjectiveFunction en SimulatedAnnealingSolver
+   aangemaakt. De instellingen voor de starttemperatuur, afkoeling en iteratielimiet
+   worden in SimulatedAnnealingOptions gezet.
 
 6. InitialPlanBuilder maakt een eerste weekplan
    In Implementations/Application/InitialPlanBuilder.cs krijgt ieder adres een toegestaan
@@ -38,21 +39,25 @@ Dit is de volgorde die het programma volgt als je het start.
    kunnen worden, komen in de lijst met overgeslagen adressen.
 
 7. SimulatedAnnealingSolver verbetert het plan
-   De solver in Implementations/Application/SimulatedAnnealingSolver.cs vraagt de
-   RandomPlanMoveFactory om een kleine wijziging, bijvoorbeeld een bezoek invoegen,
-   verwijderen of verplaatsen. De wijziging wordt tijdelijk op het huidige plan toegepast.
+   De solver zet het beginplan om naar LocalSearchState
+   (Implementations/Application/LocalSearchState.cs). Daarin is elk bezoek een knoop in een
+   gelinkte lijst per rit; elke truckdag heeft drie ritten, waarvan er leeg mogen zijn.
+   Per iteratie kiest de solver één buurbeweging: een bezoek verplaatsen (85%), een hele
+   order toevoegen (10%) of een hele order weghalen (5%). De plek is willekeurig.
 
-8. ObjectiveFunction berekent de kosten
-   In Implementations/Application/ObjectiveFunction.cs worden per route de reistijd,
-   bezoektijd en storttijd opgeteld. Ook wordt gecontroleerd of adressen op het juiste
-   aantal en volgens een toegestaan weekpatroon zijn bezocht. Een fout bezoekpatroon
-   levert strafkosten op.
+8. De kosten worden incrementeel berekend
+   Een buurbeweging rekent alleen het verschil in minuten uit van de plekken die
+   veranderen, plus of min de strafkosten. Het plan wordt pas aangepast na acceptatie.
+   Een wijziging die de capaciteit, de 720 minuten per truckdag of het dagpatroon van
+   een order schendt, wordt direct afgewezen. Een order staat dus altijd helemaal of
+   helemaal niet in het plan. ObjectiveFunction rekent het eindplan nog één keer
+   volledig door.
 
 9. De solver beslist of de wijziging blijft
    Een verbetering wordt altijd geaccepteerd. Een verslechtering kan ook geaccepteerd
-   worden, met een kans die afhangt van de temperatuur. Daardoor kan de zoekmethode soms
-   uit een lokaal optimum komen. Na een aantal iteraties wordt de temperatuur verlaagd.
-   De solver bewaart ondertussen een aparte kopie van het beste plan dat hij gevonden heeft.
+   worden, met kans exp(-verschil / temperatuur). Daardoor kan de zoekmethode uit een
+   lokaal optimum komen. Na een vast aantal iteraties wordt de temperatuur verlaagd.
+   De solver onthoudt het beste plan van de hele run en geeft dat terug.
 
 10. Program.cs berekent de eindscore en maakt de uitvoermap aan
     Nadat de zoekrun klaar is, wordt het beste plan nog een keer gescoord. De applicatie
@@ -67,6 +72,7 @@ Dit is de volgorde die het programma volgt als je het start.
 12. Program.cs toont een korte samenvatting
     In de console verschijnen het aantal ingelezen orders, het aantal routes, het aantal
     niet bezochte orders, de totale kosten en het pad van het checkerbestand.
+    Meldt de eigen PlanValidator een fout, dan staat die er als regel met ONGELDIG onder.
 
 Kort samengevat:
 Bestanden in Data -> ProblemInstance -> beginplan -> simulated annealing -> beste plan ->

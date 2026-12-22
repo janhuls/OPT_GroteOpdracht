@@ -1,50 +1,29 @@
-TODO - Naar een checker-score onder 6000
-========================================
+TODO - Verdere verbetering van de score
+=======================================
+
+Stand: de standaardrun (200 miljoen iteraties) haalt 5499 tot 5587 op seed 1 t/m 3.
+Alle drie de oplossingen zijn geldig volgens de checker.
 
 
+Mogelijke verbeteringen
+-----------------------
+- Tiende truckdag benutten.
+	Het beginplan gebruikt negen van de tien truckdagen. De zoekmethode kan een lege
+	truckdag wel vullen, maar de eerste stop kost een rit plus stortbeurt en wordt bij
+	lage temperatuur niet geaccepteerd.
 
-Prioriteit 2 - meer waardevolle orders inplannen
------------------------------------------------
-- Vervang invoervolgorde door waardevolle orderselectie.
-	De builder sorteert nu op geschatte penaltybesparing minus zelfstandige
-	tripkosten. Verbeter deze schatting met de echte marginale kosten van het
-gekozen weekpatroon en vergelijk op vaste seeds.
+- Buurkeuze sturen.
+	De invoegplek is nu willekeurig. Kies vaker een plek naast een order die dichtbij ligt.
 
-- Verbeter de truck- en dagkeuze.
-	Kies voor ieder verplicht bezoek de truck/dagcombinatie met de laagste
-	incrementele routekost, inclusief capaciteit, storttijd en resterende shift.
-	Behandel alle bezoeken van één order als één toewijzing: plan ze allemaal of
-	laat het order volledig weg.
+- 2-opt binnen een rit.
+	De matrix is asymmetrisch, dus het omgekeerde stuk moet opnieuw worden doorgerekend.
 
-- Heroptimaliseer de route na invoegen.
-	Gebruik lokale invoegposities en 2-opt/swap om reistijd te verlagen zonder
-	orders te verwijderen. Accepteer alleen routes die capaciteit, frequentie en
-	720 minuten per truckdag respecteren.
+- Dagpatroon wisselen in één stap.
+	Een order met twee bezoeken per week gaat nu alleen van ma-do naar di-vr via
+	weghalen en opnieuw toevoegen.
 
+- Meerdere starts.
+	Draai meerdere seeds en bewaar de beste geldige oplossing.
 
-Prioriteit 3 - voorkomen dat annealing orders weggooit
------------------------------------------------------
-- Beperk verwijdermoves of maak ze waarde-gestuurd.
-	Een remove verlaagt routekosten, maar betaalt pas de bijbehorende orderstraf.
-	Test een lagere kans op remove, of kies verwijderingen op basis van de
-	verhouding tussen routebesparing en penalty. Verwijder een order alleen als
-	de totale score daardoor verbetert.
-	Een gewogen remove-proef is gestart, maar gaf geen duidelijke scorewinst;
-	meet deze opnieuw na de verbeterde beginplanner.
-
-- Gebruik meerdere starts en bewaar de beste geldige oplossing.
-	Voer meerdere seeds uit, bewaar iedere keer de beste oplossing, en exporteer
-	alleen de beste oplossing na interne validatie. Rapporteer seed en score.
-
-- Stem temperatuur op de kostenverschillen af.
-	Meet de grootte van routewijzigingen en pas starttemperatuur/afkoeling daarop
-	aan. Verhoog niet alleen het iteratieaantal: huidige runs laten zien dat extra
-	iteraties zonder betere buurkeuzes nog steeds bijna alles kunnen verwijderen.
-
-
-Overige controles
------------------
-- Bevestig dat de negatieve serviceduur van order 8942 (`-0,18` minuut) volgens
-	de opdrachtdata op nul moet worden gezet.
-- Profileer pas nadat de score verbetert; versnel geen zoekmethode die
-	voornamelijk orders verwijdert.
+- Beperkingen tijdelijk versoepelen.
+	Sta een te lange truckdag of te volle rit toe tegen een oplopende boete.
